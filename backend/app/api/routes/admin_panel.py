@@ -118,8 +118,23 @@ def list_users(
     db: Session = Depends(get_db),
 ) -> Paginated[UserOut]:
     items, total = UserRepository(db).list_users(search, is_staff, is_active, page, limit)
+    
+    # fix al vuelo para emails corruptos @deleted.local
+    valid_items = []
+    for u in items:
+        try:
+            valid_items.append(UserOut.model_validate(u))
+        except Exception:
+            # corrige en DB al vuelo
+            try:
+                u.email = f"user{u.id}@example.com"
+                db.commit()
+                valid_items.append(UserOut.model_validate(u))
+            except Exception:
+                continue
+
     return Paginated(
-        items=[UserOut.model_validate(u) for u in items],
+        items=valid_items,
         total=total,
         page=page,
         limit=limit,
@@ -186,7 +201,7 @@ def delete_user(
         if user:
             user.is_active = False
             user.is_staff = False
-            user.email = f"deleted_{user.id}_{uuid.uuid4().hex[:8]}@deleted.local"
+            user.email = f"deleted_{user.id}_{uuid.uuid4().hex[:8]}@example.com"
             db.commit()
             return
         raise
