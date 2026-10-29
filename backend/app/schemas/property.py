@@ -9,6 +9,7 @@ from app.models.enums import (
     PropertyCurrency,
     PropertyStatus,
     PropertyType,
+    PublicationReviewStatus,
 )
 from app.schemas.fields import AddressStr, DescriptionStr, NeighborhoodStr, TitleStr
 
@@ -48,6 +49,7 @@ class PropertyCardOut(BaseModel):
     bathrooms: int | None
     primary_image_url: str | None
     owner_id: int
+    featured_until: datetime | None = None
     created_at: datetime
 
 
@@ -80,8 +82,62 @@ class PropertyDirectOut(BaseModel):
     has_gas: bool
     has_internet: bool
     images: list[PropertyImageOut]
+    publication_paid: bool = False
+    featured_until: datetime | None = None
+    review_status: PublicationReviewStatus = PublicationReviewStatus.APPROVED
+    review_note: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+class PropertyAdminOut(BaseModel):
+    """Ficha de administración: publicación + dueño + estado de monetización."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    description: str
+    operation_type: OperationType
+    property_type: PropertyType
+    status: PropertyStatus
+    review_status: PublicationReviewStatus
+    review_note: str | None = None
+    publication_paid: bool
+    featured_until: datetime | None = None
+    price: Decimal
+    currency: PropertyCurrency
+    neighborhood: str
+    address: str
+    bedrooms: int | None = None
+    bathrooms: int | None = None
+    surface_m2: Decimal | None = None
+    owner_id: int
+    owner_name: str
+    owner_email: str
+    primary_image_url: str | None = None
+    created_at: datetime | None = None
+
+
+class PublicationReviewUpdate(BaseModel):
+    approve: bool
+    note: str | None = Field(default=None, max_length=500)
+
+
+class AdminPropertyReviewUpdate(BaseModel):
+    status: str | None = Field(default=None, pattern="^(approved|rejected)$")
+    approve: bool | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+
+class AdminFeaturedUpdate(BaseModel):
+    is_featured: bool = True
+    days: int = Field(default=30, ge=1, le=365)
+
+
+class FeaturedUpdate(BaseModel):
+    featured: bool = True
+    days: int = Field(default=30, ge=1, le=365)
 
 
 class PropertyContactOut(BaseModel):

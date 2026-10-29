@@ -47,6 +47,21 @@ class AuthService:
             self.db.rollback()
             raise ConflictError("Ya existe un usuario con ese email.")
 
+    def become_owner(self, user: User, declaration_titular: bool) -> User:
+        """Habilita el perfil de Dueño Directo a una cuenta ya creada (ej. buscador).
+
+        No cambia el rol de staff: un moderador conserva sus permisos y además puede publicar.
+        """
+        if not declaration_titular:
+            raise BadRequestError(
+                "Para publicar tenés que declarar que sos titular o poseedor directo del inmueble."
+            )
+        user.role = UserRole.OWNER
+        user.declaration_titular = True
+        self.db.commit()
+        self.db.refresh(user)
+        return user
+
     def login(self, data: UserLogin) -> str:
         user = self.repo.get_by_email(data.email)
         if user is None or not verify_password(data.password, user.password_hash):

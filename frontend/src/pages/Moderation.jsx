@@ -25,8 +25,8 @@ const TABS = [
   { value: "rechazado", label: "Rechazados" },
 ];
 
-export default function Moderation() {
-  usePageTitle("Moderación");
+export default function Moderation({ embedded = false, onChanged }) {
+  usePageTitle(embedded ? "Reportes" : "Moderación");
   const [status, setStatus] = useState("pendiente");
   const [data, setData] = useState({ items: [], total: 0, page: 1, total_pages: 1 });
   const [loading, setLoading] = useState(true);
@@ -60,8 +60,9 @@ export default function Moderation() {
       const updated = await updateReportStatus(reportId, next);
       setData((d) => ({
         ...d,
-        items: d.items.map((r) => (r.id === reportId ? updated : r)),
+        items: d.items.map((r) => (r.id === reportId ? updated : r)).filter((r) => r.status === status),
       }));
+      onChanged?.();
     } catch (e) {
       setError(e.message);
     } finally {
@@ -75,6 +76,7 @@ export default function Moderation() {
     try {
       await updateStatus(propertyId, "finalizada");
       await load(data.page);
+      onChanged?.();
     } catch (e) {
       setError(e.message);
     } finally {
@@ -85,11 +87,15 @@ export default function Moderation() {
   const reasonLabel = (value) => REPORT_REASONS.find((r) => r.value === value)?.label ?? value;
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-bold text-brand-900">Panel de moderación</h1>
-      <p className="text-gray-600 mt-1 mb-6">
-        Revisá los reportes de la comunidad sobre publicaciones sospechosas.
-      </p>
+    <div className={embedded ? "space-y-5" : "max-w-4xl mx-auto px-4 py-8"}>
+      <div>
+        <h2 className={embedded ? "text-lg font-bold text-brand-900" : "text-2xl font-bold text-brand-900"}>
+          Reportes de la comunidad
+        </h2>
+        <p className="text-gray-600 mt-1 mb-2 text-sm">
+          Revisá los reportes sobre publicaciones sospechosas.
+        </p>
+      </div>
 
       <div className="flex gap-2 mb-6 flex-wrap">
         {TABS.map((t) => (

@@ -69,13 +69,20 @@ describe("PublicOnly", () => {
 });
 
 describe("RequireOwner", () => {
-  it("bloquea a buscadores", async () => {
+  it("invita a activar el perfil de dueño a los buscadores", async () => {
     useAuth.mockReturnValue({ ...auth, isOwner: false });
     withRouter("/crear", <RequireOwner>solo_dueño</RequireOwner>);
-    expect(await screen.findByText("PAGINA_INICIO")).toBeInTheDocument();
+    expect(await screen.findByText(/Activá tu perfil de Dueño Directo/i)).toBeInTheDocument();
+    expect(screen.queryByText("solo_dueño")).not.toBeInTheDocument();
   });
 
   it("deja pasar al dueño", () => {
+    withRouter("/crear", <RequireOwner>solo_dueño</RequireOwner>);
+    expect(screen.getByText("solo_dueño")).toBeInTheDocument();
+  });
+
+  it("deja pasar al staff aunque no sea dueño", () => {
+    useAuth.mockReturnValue({ ...auth, isOwner: false, isStaff: true });
     withRouter("/crear", <RequireOwner>solo_dueño</RequireOwner>);
     expect(screen.getByText("solo_dueño")).toBeInTheDocument();
   });

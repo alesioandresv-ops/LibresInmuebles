@@ -123,9 +123,14 @@ export default function Navbar() {
               Mis publicaciones
             </NavLink>
           )}
+          {isOwner && (
+            <NavLink to="/pagos" className={({ isActive }) => (isActive ? linkActive : linkBase)}>
+              Pagos
+            </NavLink>
+          )}
           {isStaff && (
-            <NavLink to="/moderacion" className={({ isActive }) => (isActive ? linkActive : linkBase)}>
-              Moderar
+            <NavLink to="/admin" className={({ isActive }) => (isActive ? linkActive : linkBase)}>
+              Panel
             </NavLink>
           )}
           {isAuthenticated && (
@@ -213,9 +218,14 @@ export default function Navbar() {
                 Mis publicaciones
               </NavLink>
             )}
+            {isOwner && (
+              <NavLink to="/pagos" onClick={() => setOpen(false)} className="rounded-md px-3 py-2.5 text-sm font-medium hover:bg-brand-50">
+                Pagos
+              </NavLink>
+            )}
             {isStaff && (
-              <NavLink to="/moderacion" onClick={() => setOpen(false)} className="rounded-md px-3 py-2.5 text-sm font-medium hover:bg-brand-50">
-                Moderar
+              <NavLink to="/admin" onClick={() => setOpen(false)} className="rounded-md px-3 py-2.5 text-sm font-medium hover:bg-brand-50">
+                Panel de administración
               </NavLink>
             )}
             {isAuthenticated && (

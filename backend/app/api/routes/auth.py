@@ -8,6 +8,7 @@ from app.core.database import get_db
 from app.core.exceptions import RateLimitError
 from app.models import User
 from app.schemas.auth import (
+    BecomeOwnerRequest,
     ForgotPasswordRequest,
     ResetPasswordRequest,
     TokenOut,
@@ -63,6 +64,20 @@ def login(
 @router.get("/me", response_model=UserOut, summary="Datos del usuario autenticado")
 def me(current: User = Depends(get_current_user)) -> UserOut:
     return UserOut.model_validate(current)
+
+
+@router.post(
+    "/become-owner",
+    response_model=UserOut,
+    summary="Activar el perfil de Dueño Directo para una cuenta existente",
+)
+def become_owner(
+    data: BecomeOwnerRequest,
+    current: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    user = AuthService(db).become_owner(current, data.declaration_titular)
+    return UserOut.model_validate(user)
 
 
 @router.post("/forgot-password", summary="Solicitar enlace de restablecimiento de contraseña")

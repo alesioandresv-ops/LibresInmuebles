@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { createProperty, uploadImage } from "../api/properties.js";
 import { Alert } from "../components/Feedback.jsx";
 import NeighborhoodPicker from "../components/NeighborhoodPicker.jsx";
@@ -54,6 +54,7 @@ export default function Publish() {
   const [photos, setPhotos] = useState([]);
   const [photoError, setPhotoError] = useState(null);
   const [error, setError] = useState(null);
+  const [needsPayment, setNeedsPayment] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const set = (field) => (e) =>
@@ -122,7 +123,15 @@ export default function Publish() {
     try {
       created = await createProperty(toPayload());
     } catch (err) {
-      setError(err.message ?? "No se pudo publicar. Revisá los datos e intentá de nuevo.");
+      if (err.status === 402) {
+        // Gate de monetización: sin pago acreditado no se puede publicar.
+        setError(
+          "No tenés un pago de publicación acreditado. Declará la transferencia desde Mis pagos y esperá la verificación del equipo."
+        );
+        setNeedsPayment(true);
+      } else {
+        setError(err.message ?? "No se pudo publicar. Revisá los datos e intentá de nuevo.");
+      }
       setSubmitting(false);
       return;
     }
@@ -194,9 +203,18 @@ export default function Publish() {
   return (
     <div className="max-w-3xl mx-auto px-4 py-8">
       <h1 className="text-2xl font-bold text-brand-900">Publicar un inmueble</h1>
-      <p className="text-gray-600 mt-1 mb-6">
+      <p className="text-gray-600 mt-1 mb-4">
         Declarado Dueño Directo: sin intermediarios ni comisiones inmobiliarias.
       </p>
+
+      <div className="mb-6 rounded-lg border border-brand-100 bg-brand-50 p-4 text-sm text-brand-900">
+        Publicar requiere un <strong>pago único por propiedad</strong>. Declará la transferencia en{" "}
+        <Link to="/pagos" className="font-semibold underline">
+          Mis pagos
+        </Link>{" "}
+        y esperá la verificación. Después de publicar, el equipo revisa el contenido antes de
+        mostrarlo en el listado.
+      </div>
 
       {/* Indicador de pasos */}
       <ol className="flex gap-1.5 sm:gap-2 mb-6">
@@ -219,6 +237,16 @@ export default function Publish() {
       {error && (
         <div className="mb-4">
           <Alert kind="error">{error}</Alert>
+          {needsPayment && (
+            <div className="mt-3">
+              <Link
+                to="/pagos"
+                className="inline-block px-5 py-2 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
+              >
+                Ir a Pagos
+              </Link>
+            </div>
+          )}
         </div>
       )}
 
@@ -562,7 +590,7 @@ export default function Publish() {
               disabled={submitting}
               className="px-5 py-2 rounded-md bg-brand-600 text-white text-sm font-medium disabled:opacity-50 hover:bg-brand-700"
             >
-              {submitting ? "Publicando…" : "Publicar gratis"}
+              {submitting ? "Publicando…" : "Publicar inmueble"}
             </button>
           )}
         </div>

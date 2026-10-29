@@ -1,10 +1,11 @@
 from decimal import Decimal
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.core.config import get_settings
 from app.models import Property, PropertyImage, PropertyStatus
-from app.models.enums import OperationType, PropertyType
+from app.models.enums import OperationType, PropertyType, PublicationReviewStatus
 
 
 class PropertySearchParams:
@@ -53,6 +54,10 @@ class PropertyRepository:
 
     @staticmethod
     def _apply_filters(stmt, p: PropertySearchParams):
+        # El público solo ve publicaciones aprobadas por el staff. Si la moderación
+        # está desactivada (tests/entornos sin revisión), no se filtra nada.
+        if get_settings().publication_review_required:
+            stmt = stmt.where(Property.review_status == PublicationReviewStatus.APPROVED)
         if p.operation_type:
             stmt = stmt.where(Property.operation_type == p.operation_type)
         if p.property_type:
@@ -101,9 +106,17 @@ class PropertyRepository:
             "price_desc": (Property.price.desc(), Property.id.desc()),
         }
         order = order_by.get(p.sort, (Property.created_at.desc(), Property.id.desc()))
+        # Los destacados vigentes van primero, manteniendo el orden secundario elegido.
+        featured_first = (
+            case(
+                (Property.featured_until.is_(None), 1),
+                (Property.featured_until < func.now(), 1),
+                else_=0,
+            ).asc(),
+        )
         stmt = (
             base.options(selectinload(Property.images))
-            .order_by(*order)
+            .order_by(*featured_first, *order)
             .offset((p.page - 1) * p.limit)
             .limit(p.limit)
         )
@@ -132,6 +145,36 @@ class PropertyRepository:
                 .order_by(Property.created_at.desc(), Property.id.desc())
             ).scalars().unique()
         )
+
+    def admin_list(
+        self,
+        review_status: PublicationReviewStatus | None = None,
+        status: PropertyStatus | None = None,
+        featured_only: bool = False,
+        q: str | None = None,
+        page: int = 1,
+        limit: int = 20,
+    ) -> tuple[list[Property], int]:
+        stmt = select(Property)
+        if review_status is not None:
+            stmt = stmt.where(Property.review_status == review_status)
+        if status is not None:
+            stmt = stmt.where(Property.status == status)
+        if featured_only:
+            stmt = stmt.where(Property.featured_until.is_not(None), Property.featured_until > func.now())
+        if q:
+            like = f"%{q.strip()}%"
+            stmt = stmt.where(or_(Property.title.ilike(like), Property.neighborhood.ilike(like)))
+        total = self.db.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
+        items = list(
+            self.db.execute(
+                stmt.options(joinedload(Property.owner), selectinload(Property.images))
+                .order_by(Property.created_at.desc(), Property.id.desc())
+                .offset((page - 1) * limit)
+                .limit(limit)
+            ).scalars().unique()
+        )
+        return items, total
 
     def create(self, owner_id: int, payload: dict) -> Property:
         prop = Property(owner_id=owner_id, **payload)

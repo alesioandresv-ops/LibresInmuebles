@@ -1,3 +1,4 @@
+from decimal import Decimal
 from functools import lru_cache
 import logging
 from pathlib import Path
@@ -51,6 +52,20 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = False
     rate_limit_login_per_minute: int = 10
     rate_limit_register_per_minute: int = 5
+
+    # Monetización (valores en ARS). La publicación requiere un pago único por
+    # propiedad; el destacado se abona por mes. Configurables sin redeploy.
+    payments_required: bool = True  # false desactiva el gate (útil en staging/tests)
+    publication_review_required: bool = True  # false publica sin aprobación previa del staff
+    payment_publication_price: Decimal = Decimal("30000")
+    payment_featured_price_monthly: Decimal = Decimal("50000")
+    # Datos de la cuenta donde transferir (se muestran en la pantalla de pago).
+    payment_alias: str = "libre.inmueble"
+    payment_cbu: str = "4530000800012387560141"
+    payment_holder_name: str = "Alan Gabriel Sanchez"
+    payment_holder_cuil: str = ""
+    # WhatsApp para enviar el comprobante (formato internacional, solo dígitos).
+    payment_whatsapp: str = "5493772468309"
 
     log_level: str = "INFO"
 

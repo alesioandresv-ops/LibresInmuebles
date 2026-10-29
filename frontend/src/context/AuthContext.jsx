@@ -1,5 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { fetchMe, login as apiLogin, register as apiRegister } from "../api/auth.js";
+import {
+  becomeOwner as apiBecomeOwner,
+  fetchMe,
+  login as apiLogin,
+  register as apiRegister,
+} from "../api/auth.js";
 import { ApiError, getToken, setToken } from "../api/client.js";
 
 const AuthContext = createContext(null);
@@ -56,6 +61,12 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
+  const becomeOwner = useCallback(async (declarationTitular = true) => {
+    const updated = await apiBecomeOwner(declarationTitular);
+    setUser(updated);
+    return updated;
+  }, []);
+
   const value = useMemo(
     () => ({
       user,
@@ -66,8 +77,9 @@ export function AuthProvider({ children }) {
       login,
       register,
       logout,
+      becomeOwner,
     }),
-    [user, loading, login, register, logout]
+    [user, loading, login, register, logout, becomeOwner]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

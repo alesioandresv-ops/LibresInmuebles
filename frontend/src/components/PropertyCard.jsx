@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Bath, BedDouble, Heart, MapPin, Ruler } from "lucide-react";
 import { Link } from "react-router-dom";
 import { assetUrl } from "../api/client.js";
-import { formatPrice, OPERATION_LABELS, operationPeriod, STATUS_LABELS, TYPE_LABELS } from "../constants.js";
+import { formatPrice, isFeatured, OPERATION_LABELS, operationPeriod, STATUS_LABELS, TYPE_LABELS } from "../constants.js";
 
 export default function PropertyCard({ property: p }) {
   const [fav, setFav] = useState(false);
@@ -37,6 +37,11 @@ export default function PropertyCard({ property: p }) {
             <span className="rounded-md bg-white/95 px-2.5 py-1 text-xs font-semibold text-brand-800 shadow-sm backdrop-blur">
               {OPERATION_LABELS[p.operation_type]}
             </span>
+            {isFeatured(p.featured_until) && (
+              <span className="rounded-md bg-amber-500/95 px-2.5 py-1 text-xs font-semibold text-white shadow-sm backdrop-blur">
+                ★ Destacado
+              </span>
+            )}
             {unavailable && (
               <span
                 className={`rounded-md px-2.5 py-1 text-xs font-medium text-white shadow-sm ${

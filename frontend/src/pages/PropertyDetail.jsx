@@ -9,8 +9,10 @@ import { whatsappUrl } from "../lib/whatsapp.js";
 import {
   formatDateTime,
   formatPrice,
+  isFeatured,
   OPERATION_LABELS,
   REPORT_REASONS,
+  REVIEW_STATUS_LABELS,
   SERVICES,
   STATUS_LABELS,
   TYPE_LABELS,
@@ -169,11 +171,38 @@ export default function PropertyDetail() {
         <span className="text-xs bg-brand-50 text-brand-900 px-2.5 py-1 rounded-full font-medium">
           {STATUS_LABELS[property.status]}
         </span>
+        {isFeatured(property.featured_until) && (
+          <span className="text-xs bg-amber-500 text-white px-2.5 py-1 rounded-full font-semibold">
+            ★ Destacado
+          </span>
+        )}
+        {isOwnerOfThis && property.review_status && property.review_status !== "aprobada" && (
+          <span className="text-xs bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1 rounded-full font-medium">
+            {REVIEW_STATUS_LABELS[property.review_status]}
+          </span>
+        )}
       </div>
       <p className="text-gray-500 mb-6">
         {property.neighborhood} · {property.address} · Publicado por {property.owner.first_name}{" "}
         {property.owner.last_name}
       </p>
+
+      {isOwnerOfThis && property.review_status === "pendiente" && (
+        <Alert kind="info">
+          Tu publicación está pendiente de aprobación. Cuando el equipo la revise aparecerá en el
+          listado público. Podés editarla mientras esperás.
+        </Alert>
+      )}
+      {isOwnerOfThis && property.review_status === "rechazada" && (
+        <Alert kind="warning">
+          Tu publicación fue rechazada{property.review_note ? `: ${property.review_note}` : "."}{" "}
+          Corregila desde{" "}
+          <Link to={`/mis-publicaciones/${property.id}/editar`} className="underline">
+            Mis publicaciones
+          </Link>{" "}
+          y volverá a la cola de revisión.
+        </Alert>
+      )}
 
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">

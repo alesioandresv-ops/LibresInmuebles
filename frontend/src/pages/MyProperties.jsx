@@ -6,7 +6,10 @@ import { assetUrl } from "../api/client.js";
 import {
   formatDateTime,
   formatPrice,
+  isFeatured,
   OPERATION_LABELS,
+  REVIEW_STATUS_LABELS,
+  REVIEW_STATUS_STYLE,
   STATUS_LABELS,
   TYPE_LABELS,
 } from "../constants.js";
@@ -127,7 +130,27 @@ export default function MyProperties() {
                   <span className={`text-xs px-2 py-0.5 rounded-full border ${STATUS_BADGE[p.status]}`}>
                     {STATUS_LABELS[p.status]}
                   </span>
+                  <span
+                    className={`text-xs px-2 py-0.5 rounded-full border ${REVIEW_STATUS_STYLE[p.review_status] ?? REVIEW_STATUS_STYLE.pendiente}`}
+                  >
+                    {REVIEW_STATUS_LABELS[p.review_status] ?? p.review_status}
+                  </span>
+                  {isFeatured(p.featured_until) && (
+                    <span className="text-xs px-2 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-700">
+                      ★ Destacada
+                    </span>
+                  )}
                 </div>
+                {p.review_status === "rechazada" && p.review_note && (
+                  <p className="mt-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2">
+                    Motivo del rechazo: {p.review_note}. Corregila y volverá a revisión.
+                  </p>
+                )}
+                {p.review_status === "pendiente" && (
+                  <p className="mt-2 text-xs text-amber-700">
+                    Pendiente de aprobación: todavía no es visible en el listado público.
+                  </p>
+                )}
                 <p className="text-sm text-gray-500 mt-1">
                   {OPERATION_LABELS[p.operation_type]} · {TYPE_LABELS[p.property_type]} · {p.neighborhood}
                 </p>
@@ -144,6 +167,14 @@ export default function MyProperties() {
                   <Link to={`/mis-publicaciones/${p.id}/editar`} className="px-3 py-1.5 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium">
                     Editar
                   </Link>
+                  {p.review_status === "aprobada" && (
+                    <Link
+                      to={`/pagos?kind=destacado&property=${p.id}`}
+                      className="px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-600 text-white text-xs font-medium"
+                    >
+                      ★ Destacar
+                    </Link>
+                  )}
                   <select
                     value={p.status}
                     disabled={busyId === p.id}

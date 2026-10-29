@@ -35,13 +35,14 @@ def _create_token(subject: str, token_type: str, expires_minutes: int, **extra) 
     return jwt.encode(payload, settings.secret_key, algorithm=JWT_ALGORITHM)
 
 
-def create_access_token(subject: str, role: str, fingerprint: str) -> str:
+def create_access_token(subject: str, role: str, fingerprint: str, **extra) -> str:
     return _create_token(
         subject,
         "access",
         get_settings().access_token_expire_minutes,
         role=role,
         pf=fingerprint,
+        **extra,
     )
 
 

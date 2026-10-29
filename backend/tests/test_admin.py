@@ -1,0 +1,424 @@
+"""Panel de administración: revisión de publicaciones, destacados y perfil de dueño."""
+from collections.abc import Generator
+from decimal import Decimal
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.core.config import get_settings
+from app.core.database import Base, get_db
+from app.main import app
+from app.models import Payment, User
+
+OWNER = {
+    "email": "dueno_admin@example.com",
+    "password": "clave-segura-123",
+    "first_name": "Juan",
+    "last_name": "Perez",
+    "role": "propietario",
+    "declaration_titular": True,
+}
+SEEKER = {
+    "email": "buscador_admin@example.com",
+    "password": "clave-segura-123",
+    "first_name": "Ana",
+    "last_name": "Lopez",
+    "role": "buscador",
+    "declaration_titular": True,
+}
+STAFF = {
+    "email": "staff_admin@example.com",
+    "password": "clave-segura-123",
+    "first_name": "Moda",
+    "last_name": "Radora",
+    "role": "buscador",
+    "declaration_titular": True,
+}
+OTHER = {
+    "email": "otro_admin@example.com",
+    "password": "clave-segura-123",
+    "first_name": "Luca",
+    "last_name": "Cualquiera",
+    "role": "propietario",
+    "declaration_titular": True,
+}
+
+PROP = {
+    "operation_type": "venta",
+    "property_type": "casa",
+    "title": "Casa en revisión",
+    "description": "Casa usada para probar el circuito de moderación de publicaciones.",
+    "price": 125000.00,
+    "currency": "USD",
+    "bedrooms": 3,
+    "bathrooms": 2,
+    "neighborhood": "Centro",
+    "address": "Av. Mitre 120",
+}
+
+
+@pytest.fixture()
+def client(tmp_path) -> Generator[tuple[TestClient, sessionmaker], None, None]:
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'test.db'}",
+        connect_args={"check_same_thread": False},
+    )
+    Base.metadata.create_all(bind=engine)
+    TestSession: sessionmaker = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    def override_get_db() -> Generator[Session, None, None]:
+        db = TestSession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as test_client:
+        yield test_client, TestSession
+    app.dependency_overrides.clear()
+    engine.dispose()
+
+
+def register(client: TestClient, payload: dict) -> str:
+    resp = client.post("/auth/register", json=payload)
+    assert resp.status_code == 201, resp.text
+    return resp.json()["access_token"]
+
+
+def login(client: TestClient, payload: dict) -> str:
+    resp = client.post("/auth/login", json={"email": payload["email"], "password": payload["password"]})
+    assert resp.status_code == 200, resp.text
+    return resp.json()["access_token"]
+
+
+def auth(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def promote_staff(TestSession: sessionmaker, email: str) -> None:
+    db = TestSession()
+    try:
+        user = db.query(User).filter(User.email == email).one()
+        user.is_staff = True
+        db.commit()
+    finally:
+        db.close()
+
+
+def staff_token(client: TestClient, TestSession: sessionmaker) -> str:
+    resp = client.post("/auth/register", json=STAFF)
+    assert resp.status_code in (201, 409), resp.text
+    promote_staff(TestSession, STAFF["email"])
+    return login(client, STAFF)
+
+
+def review_property(client: TestClient, token: str, property_id: int, approve: bool, note: str | None = None):
+    return client.patch(
+        f"/admin/properties/{property_id}/review",
+        json={"approve": approve, "note": note},
+        headers=auth(token),
+    )
+
+
+def publish(client: TestClient, token: str, payload: dict | None = None):
+    resp = client.post("/properties", json=payload or PROP, headers=auth(token))
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+# --------------------------------------------------------------- perfil dueño
+
+
+def test_become_owner_requires_declaration_and_enables_publishing(client):
+    c, _TestSession = client
+    token = register(c, SEEKER)
+
+    # Un buscador no puede publicar hasta activar el perfil de Dueño Directo.
+    resp = c.post("/properties", json=PROP, headers=auth(token))
+    assert resp.status_code == 403
+
+    resp = c.post("/auth/become-owner", json={"declaration_titular": False}, headers=auth(token))
+    assert resp.status_code == 422
+
+    resp = c.post("/auth/become-owner", json={"declaration_titular": True}, headers=auth(token))
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["role"] == "propietario"
+
+    assert c.get("/auth/me", headers=auth(token)).json()["role"] == "propietario"
+    publish(c, token)
+
+
+def test_become_owner_requires_auth(client):
+    resp = client[0].post("/auth/become-owner", json={"declaration_titular": True})
+    assert resp.status_code == 401
+
+
+def test_staff_can_publish_without_changing_role(client):
+    c, TestSession = client
+    token = staff_token(c, TestSession)
+    prop = publish(c, token)
+    assert prop["owner_id"] == c.get("/auth/me", headers=auth(token)).json()["id"]
+
+
+# --------------------------------------------------------------- revisión
+
+
+def test_pending_publication_is_hidden_from_public_but_visible_to_owner(client):
+    c, _TestSession = client
+    get_settings().publication_review_required = True
+    token = register(c, OWNER)
+    prop = publish(c, token)
+    assert prop["review_status"] == "pendiente"
+
+    feed = c.get("/properties").json()
+    assert feed["total"] == 0
+    assert c.get(f"/properties/{prop['id']}").status_code == 404
+
+    detail = c.get(f"/properties/{prop['id']}", headers=auth(token))
+    assert detail.status_code == 200
+    assert detail.json()["review_status"] == "pendiente"
+
+    mine = c.get("/properties/mine", headers=auth(token)).json()
+    assert mine[0]["review_status"] == "pendiente"
+
+
+def test_staff_approves_publication_and_it_appears_in_feed(client):
+    c, TestSession = client
+    get_settings().publication_review_required = True
+    token = register(c, OWNER)
+    prop = publish(c, token)
+    admin = staff_token(c, TestSession)
+
+    resp = review_property(c, admin, prop["id"], approve=True)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["review_status"] == "aprobada"
+
+    feed = c.get("/properties").json()
+    assert [item["id"] for item in feed["items"]] == [prop["id"]]
+
+    # Aprobar dos veces → 409.
+    assert review_property(c, admin, prop["id"], approve=True).status_code == 409
+
+
+def test_rejecting_publication_refunds_the_credit(client):
+    c, TestSession = client
+    settings = get_settings()
+    settings.publication_review_required = True
+    settings.payments_required = True
+    token = register(c, OWNER)
+
+    # Declara la transferencia y el staff la aprueba → crédito disponible.
+    resp = c.post("/payments", json={"kind": "publicacion", "reference": "TRF-900001"}, headers=auth(token))
+    assert resp.status_code == 201, resp.text
+    admin = staff_token(c, TestSession)
+    payment_id = c.get("/payments", headers=auth(admin)).json()["items"][0]["id"]
+    resp = c.patch(f"/payments/{payment_id}/review", json={"approve": True}, headers=auth(admin))
+    assert resp.status_code == 200, resp.text
+
+    prop = publish(c, token)
+    assert prop["publication_paid"] is True
+
+    resp = review_property(c, admin, prop["id"], approve=False, note="Fotos borrosas")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["review_status"] == "rechazada"
+    assert resp.json()["review_note"] == "Fotos borrosas"
+    assert resp.json()["publication_paid"] is False
+
+    db = TestSession()
+    try:
+        payment = db.get(Payment, payment_id)
+        assert payment.property_id is None
+        assert payment.status.value == "aprobado"
+    finally:
+        db.close()
+
+    # El crédito volvió a quedar disponible: puede publicar de nuevo sin pagar.
+    second = publish(c, token, dict(PROP, title="Casa corregida y republicada"))
+    assert second["publication_paid"] is True
+    assert second["id"] != prop["id"]
+
+    # Ya no puede publicar una tercera sin declarar otro pago.
+    resp = c.post(
+        "/properties", json=dict(PROP, title="Tercera casa sin crédito"), headers=auth(token)
+    )
+    assert resp.status_code == 402
+
+    # Tampoco puede "reciclar" la rechazada: el crédito ya está usado.
+    resp = c.put(
+        f"/properties/{prop['id']}",
+        json={"description": "Intento de reutilizar el crédito ya consumido."},
+        headers=auth(token),
+    )
+    assert resp.status_code == 402
+
+
+def test_editing_rejected_publication_returns_it_to_the_queue(client):
+    c, TestSession = client
+    get_settings().publication_review_required = True
+    token = register(c, OWNER)
+    prop = publish(c, token)
+    admin = staff_token(c, TestSession)
+    review_property(c, admin, prop["id"], approve=False, note="Falta la dirección exacta")
+
+    resp = c.put(
+        f"/properties/{prop['id']}",
+        json={"description": "Casa en revisión, con la dirección exacta corregida."},
+        headers=auth(token),
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["review_status"] == "pendiente"
+    assert body["review_note"] is None
+
+    mine = c.get("/properties/mine", headers=auth(token)).json()
+    assert mine[0]["review_status"] == "pendiente"
+    assert mine[0]["review_note"] is None
+
+
+def test_cannot_review_without_staff(client):
+    c, _TestSession = client
+    token = register(c, OWNER)
+    prop = publish(c, token)
+    assert review_property(c, token, prop["id"], approve=True).status_code == 403
+    assert review_property(c, "no-es-un-token", prop["id"], approve=True).status_code == 401
+    assert review_property(c, "", prop["id"], approve=True).status_code == 401
+
+
+# --------------------------------------------------------------- destacados
+
+
+def test_featured_is_independent_from_review(client):
+    c, TestSession = client
+    get_settings().publication_review_required = True
+    token = register(c, OWNER)
+    prop = publish(c, token)
+    admin = staff_token(c, TestSession)
+
+    # Destacar una publicación pendiente NO la aprueba.
+    resp = c.patch(
+        f"/admin/properties/{prop['id']}/featured",
+        json={"featured": True, "days": 15},
+        headers=auth(admin),
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["featured_until"] is not None
+    assert body["review_status"] == "pendiente"
+    assert c.get("/properties").json()["total"] == 0
+
+    # Quitar el destacado tampoco toca la revisión.
+    resp = c.patch(
+        f"/admin/properties/{prop['id']}/featured",
+        json={"featured": False},
+        headers=auth(admin),
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["featured_until"] is None
+    assert resp.json()["review_status"] == "pendiente"
+
+
+def test_featured_only_lists_and_sorts_first(client):
+    c, TestSession = client
+    token = register(c, OWNER)
+    plain = publish(c, token, dict(PROP, title="Casa sin destacar"))
+    featured = publish(c, token, dict(PROP, title="Casa destacada"))
+    admin = staff_token(c, TestSession)
+
+    resp = c.patch(
+        f"/admin/properties/{featured['id']}/featured",
+        json={"featured": True},
+        headers=auth(admin),
+    )
+    assert resp.status_code == 200, resp.text
+
+    only = c.get("/admin/properties?featured_only=true", headers=auth(admin)).json()
+    assert [item["id"] for item in only["items"]] == [featured["id"]]
+
+    feed = c.get("/properties").json()
+    assert feed["items"][0]["id"] == featured["id"]
+    assert feed["items"][1]["id"] == plain["id"]
+
+
+def test_featured_requires_staff(client):
+    c, _TestSession = client
+    token = register(c, OWNER)
+    prop = publish(c, token)
+    resp = c.patch(
+        f"/admin/properties/{prop['id']}/featured",
+        json={"featured": True},
+        headers=auth(token),
+    )
+    assert resp.status_code == 403
+
+
+# --------------------------------------------------------------- panel
+
+
+def test_admin_overview_and_filters(client):
+    c, TestSession = client
+    get_settings().publication_review_required = True
+    token = register(c, OWNER)
+    prop = publish(c, token)
+    admin = staff_token(c, TestSession)
+    review_property(c, admin, prop["id"], approve=True)
+
+    overview = c.get("/admin/overview", headers=auth(admin))
+    assert overview.status_code == 200
+    body = overview.json()
+    assert body["total_publications"] == 1
+    assert body["pending_publications"] == 0
+    assert body["total_users"] == 2
+
+    approved = c.get("/admin/properties?review_status=aprobada", headers=auth(admin)).json()
+    assert approved["total"] == 1
+    pending = c.get("/admin/properties?review_status=pendiente", headers=auth(admin)).json()
+    assert pending["total"] == 0
+
+    searched = c.get("/admin/properties?q=revisi", headers=auth(admin)).json()
+    assert searched["total"] == 1
+
+    item = approved["items"][0]
+    assert item["owner_email"] == OWNER["email"]
+    assert item["owner_name"] == "Juan Perez"
+    assert Decimal(item["price"]) == Decimal("125000.00")
+
+
+def test_admin_endpoints_require_staff(client):
+    c, _TestSession = client
+    token = register(c, OWNER)
+    prop = publish(c, token)
+
+    assert c.get("/admin/overview").status_code == 401
+    assert c.get("/admin/overview", headers=auth(token)).status_code == 403
+    assert c.get("/admin/properties").status_code == 401
+    assert c.get("/admin/properties", headers=auth(token)).status_code == 403
+    assert c.patch(
+        f"/admin/properties/{prop['id']}/review", json={"approve": True}, headers=auth(token)
+    ).status_code == 403
+
+
+def test_owner_cannot_see_other_peoples_pending_publication(client):
+    c, _TestSession = client
+    get_settings().publication_review_required = True
+    owner_token = register(c, OWNER)
+    prop = publish(c, owner_token)
+    other_token = register(c, OTHER)
+
+    assert c.get(f"/properties/{prop['id']}", headers=auth(other_token)).status_code == 404
+
+
+def test_review_status_defaults_to_approved_when_moderation_off(client):
+    c, _TestSession = client
+    token = register(c, OWNER)
+    prop = publish(c, token)
+    assert prop["review_status"] == "aprobada"
+    assert c.get("/properties").json()["total"] == 1
+
+
+def test_review_unknown_property_returns_404(client):
+    c, TestSession = client
+    admin = staff_token(c, TestSession)
+    assert review_property(c, admin, 9999, approve=True).status_code == 404

@@ -45,6 +45,19 @@ class UserLogin(BaseModel):
     password: str
 
 
+class BecomeOwnerRequest(BaseModel):
+    declaration_titular: bool
+
+    @field_validator("declaration_titular")
+    @classmethod
+    def _must_declare(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError(
+                "Para publicar tenés que declarar que sos titular o poseedor directo del inmueble."
+            )
+        return value
+
+
 class ForgotPasswordRequest(BaseModel):
     email: NormalizedEmailStr
 
@@ -65,3 +78,19 @@ class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut
+
+
+class UserAdminUpdate(BaseModel):
+    is_active: bool | None = None
+    is_staff: bool | None = None
+
+
+class AdminResetPasswordRequest(BaseModel):
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def _password_max_bytes(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("La contraseña no puede superar los 72 bytes (≈72 caracteres).")
+        return value

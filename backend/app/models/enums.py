@@ -30,6 +30,14 @@ class PropertyStatus(str, enum.Enum):
     FINISHED = "finalizada"
 
 
+class PublicationReviewStatus(str, enum.Enum):
+    """Revisión del contenido de una publicación (independiente de su disponibilidad)."""
+
+    PENDING = "pendiente"
+    APPROVED = "aprobada"
+    REJECTED = "rechazada"
+
+
 class ReportReason(str, enum.Enum):
     SPAM = "spam"
     FAKE_AGENT = "intermediario_real"
@@ -41,6 +49,17 @@ class ReportReason(str, enum.Enum):
 class ReportStatus(str, enum.Enum):
     PENDING = "pendiente"
     REVIEWED = "revisado"
+    REJECTED = "rechazado"
+
+
+class PaymentKind(str, enum.Enum):
+    PUBLICATION = "publicacion"
+    FEATURED = "destacado"
+
+
+class PaymentStatus(str, enum.Enum):
+    PENDING = "pendiente"
+    APPROVED = "aprobado"
     REJECTED = "rechazado"
 
 

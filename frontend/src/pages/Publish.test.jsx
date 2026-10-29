@@ -14,6 +14,7 @@ vi.mock("../hooks/usePageTitle.js", () => ({ default: () => {} }));
 
 vi.mock("react-router-dom", () => ({
   useNavigate: () => navigate,
+  Link: ({ children, to, ...rest }) => <a href={to} {...rest}>{children}</a>,
 }));
 
 import Publish from "./Publish.jsx";
@@ -64,7 +65,7 @@ describe("Publish", () => {
     expect(screen.getByText(/1 agregada/)).toBeInTheDocument();
 
     goToReview();
-    fireEvent.click(screen.getByText("Publicar gratis"));
+    fireEvent.click(screen.getByText("Publicar inmueble"));
 
     await waitFor(() => expect(createProperty).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(uploadImage).toHaveBeenCalledWith(99, file));
@@ -90,7 +91,7 @@ describe("Publish", () => {
     fillWizard();
     fireEvent.change(screen.getByLabelText(/Fotos/), { target: { files: [makeFile("foto.jpg")] } });
     goToReview();
-    fireEvent.click(screen.getByText("Publicar gratis"));
+    fireEvent.click(screen.getByText("Publicar inmueble"));
 
     await waitFor(() => expect(navigate).toHaveBeenCalled());
     const [path, opts] = navigate.mock.calls[0];

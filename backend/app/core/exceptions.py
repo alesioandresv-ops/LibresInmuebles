@@ -45,6 +45,11 @@ class RateLimitError(AppError):
     default_message = "Demasiados intentos. Esperá un minuto y volvé a intentar."
 
 
+class PaymentRequiredError(AppError):
+    status_code = 402
+    default_message = "Pago requerido para esta acción."
+
+
 def register_exception_handlers(app) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(_: Request, exc: AppError):

@@ -21,7 +21,7 @@ La guía técnica de referencia (arquitectura, comandos, gotchas de deploy) vive
 
 - **Producción**: API en `https://libreinmuebles-api.onrender.com` (Render Free) · SPA en `https://libres-inmuebles.vercel.app` (Vercel) · Postgres + Storage en Supabase.
 - **Repo**: monorepo `backend/` (FastAPI + SQLAlchemy 2 + Alembic) y `frontend/` (React 19 + Vite + Tailwind v4 + Vitest). Rama `main`.
-- **Último estado verificado** (14/10/2026): **91 tests backend verdes** · **42 tests frontend verdes** · `npm run build` OK.
+- **Último estado verificado** (29/10/2026): **118 tests backend verdes** · **43 tests frontend verdes** · `npm run build` por verificar · monetización + revisión de publicaciones + panel de admin implementados.
 - **Páginas legales** (14/10/2026): `/terminos` y `/privacidad` publicadas con los datos del titular cargados (ver sesión 7).
 - **Commits en curso (25/09/2026)**: el usuario **aprobó** el rediseño y pidió commits separados. `constants.js` fusiona el helper `operationPeriod` (rediseño) con el catálogo de barrios, así que el reparto pragmático es: (1) `feat: rediseño visual LibreInmuebles 2.0` (incluye catálogo + `NeighborhoodPicker`, que nacieron junto al rediseño), (2) `feat: SEO básico (robots, sitemap, JSON-LD)`, (3) `docs: bitácora, AGENTS y README`. Objetivo: cada commit **compila y pasa tests**.
 - **Servidores de dev** (si están levantados): API en `http://localhost:8000`, frontend en `http://localhost:5173`. Recordar **Ctrl+F5** tras cambios estáticos (cache del navegador).
@@ -144,12 +144,56 @@ Tests: +4 en `frontend/src/pages/Publish.test.jsx` (flujo con foto, quitar foto,
 | Sep 2026 | Barrios: lista real + cascada "Barrio 508 → Barrio 508/Sector 300" | Catálogo se mantiene en espejo frontend/backend |
 | Sep 2026 | No migrar datos de barrios | La BD no valida el catálogo; sin consulta de cambio |
 | Sep 2026 | CTA: transparencia alfa real (no fade a color) | Imagen regenerada con RGBA de grado creciente |
-| Sep 2026 | Monetización: solo brainstorm | No hay cambios de código |
+| Sep 2026 | Monetización: solo brainstorm | El modelo elegido se implementó después: ver entrada de Oct 2026 |
+| Oct 2026 | **Monetización implementada (backend)** | Gate de publicación por pago + destacados mensuales, cobro por transferencia con verificación manual del staff. Flag `payments_required` permite desactivar el gate (staging/tests). Sin pasarela de pago |
+| Oct 2026 | Frontend de monetización pendiente | Falta `api/payments.js`, cola de pagos en staff, "Mis pagos" y el flujo de pago al publicar |
 | Sep 2026 | SEO: robots + sitemap + JSON-LD, sin prerender | Espera verificación manual en GSC |
 | Oct 2026 | Legal en español con jurisdicción local; TyC aclaran que la plataforma no es inmobiliaria | Sin dominio propio: correo dedicado `soportelibreinmuebles@gmail.com`; conviene revisión de un abogado antes de escalar |
 | Oct 2026 | Ante fallo de subida de foto al publicar, **no** borrar la publicación | Se conserva el trabajo del usuario; se lo redirige a editar para reintentar |
 
 ---
+
+### 4. Monetización completa + revisión de publicaciones + panel de admin (oct 2026)
+
+Se completó el flujo de monetización y se añadió un circuito de moderación de contenido
+independiente del pago y del estado de disponibilidad.
+
+- **Bug de publicación corregido**: `/publicar` estaba envuelto en `RequireOwner` y un
+  buscador autenticado (rol por defecto, o cuenta staff promovida con `make_staff`) era
+  redirigido silenciosamente a `/`. Ahora se muestra una compuerta "Activá tu perfil de Dueño
+  Directo" (declaración de titularidad) en vez de redirigir; el staff también puede publicar.
+  Nuevo endpoint `POST /auth/become-owner`.
+- **Moderación de contenido**: `PublicationReviewStatus` (`pendiente`/`aprobada`/`rechazada`) +
+  `review_note` en `Property`, migración `d4b8a1c2e6f9`. Las publicaciones nuevas quedan
+  pendientes (flag `PUBLICATION_REVIEW_REQUIRED`, por defecto `true`; `false` publica directo,
+  como en tests). El feed público y el detalle solo muestran las aprobadas; el dueño y el staff
+  siempre las ven. Rechazar devuelve el crédito de publicación (pago desvinculado,
+  `publication_paid=False`); editar una rechazada la vuelve a la cola (reconsumiendo el
+  crédito si está disponible, para evitar publicar dos por un pago).
+- **Destacado independiente**: `set_featured` no toca la revisión. Badge "Destacado" en
+  `PropertyCard`/`PropertyDetail` y en el panel.
+- **Panel unificado `/admin`** (tabs Publicaciones / Pagos / Reportes) con contadores en
+  `/admin/overview`. `/moderacion` y `/pagos-cola` redirigen a `/admin`. Endpoints:
+  `/admin/properties`, `/admin/properties/{id}/review`, `/admin/properties/{id}/featured`.
+- **Datos bancarios**: Naranja X, titular Alan Gabriel Sanchez, CBU 4530000800012387560141,
+  alias libre.inmueble; WhatsApp directo 5493772468309 para enviar el comprobante
+  (`MyPayments` muestra los campos solo si están configurados y botón de WhatsApp).
+- **Limpieza de datos**: `app.scripts.wipe_data` (`--yes`, `--keep-staff`) borra
+  pagos/consultas/respuestas/reportes/imágenes/publicaciones/usuarios y los archivos de imagen
+  (local + Supabase). Se documentó el comando para producción con credenciales de Supabase.
+- Tests nuevos: `tests/test_admin.py` (16 casos) cubriendo revisión, devolución de crédito,
+  destacado independiente, feed oculto, perfil de dueño, panel y 403/401.
+
+Pendientes identificados (ideas para lo que falta):
+- Notificaciones por email al dueño cuando su publicación se aprueba/rechaza (SMTP ya
+  configurado; falta cablear eventos en `review`).
+- Pasarela de pago real (Mercado Pago) para automatizar la verificación en vez de
+  transferencia manual; hoy el staff verifica a mano.
+- Vencimiento/renovación de publicaciones y destacados (recordatorios antes de caducar).
+- Módulo de reportes con acción de suspensión de cuenta y auditoría.
+- Panel de métricas (vistas por publicación, conversiones, pagos por mes).
+- CUIL del titular pendiente de cargar en producción.
+- Revisión legal de los textos (TyC/privacidad) antes de escalar.
 
 ## Pendientes
 

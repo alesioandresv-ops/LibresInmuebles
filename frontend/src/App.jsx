@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import Navbar from "./components/Navbar.jsx";
 import Footer from "./components/Footer.jsx";
 import { PublicOnly, RequireAuth, RequireOwner, RequireStaff } from "./components/Protected.jsx";
@@ -12,7 +12,8 @@ import Publish from "./pages/Publish.jsx";
 import MyProperties from "./pages/MyProperties.jsx";
 import EditProperty from "./pages/EditProperty.jsx";
 import Messages from "./pages/Messages.jsx";
-import Moderation from "./pages/Moderation.jsx";
+import MyPayments from "./pages/MyPayments.jsx";
+import Admin from "./pages/Admin.jsx";
 import Legal from "./pages/Legal.jsx";
 import Terms from "./pages/Terms.jsx";
 import Privacy from "./pages/Privacy.jsx";
@@ -68,15 +69,27 @@ export default function App() {
             }
           />
           <Route
-            path="/moderacion"
+            path="/pagos"
+            element={
+              <RequireAuth>
+                <RequireOwner>
+                  <MyPayments />
+                </RequireOwner>
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/admin"
             element={
               <RequireAuth>
                 <RequireStaff>
-                  <Moderation />
+                  <Admin />
                 </RequireStaff>
               </RequireAuth>
             }
           />
+          <Route path="/moderacion" element={<Navigate to="/admin?tab=reportes" replace />} />
+          <Route path="/pagos-cola" element={<Navigate to="/admin?tab=pagos" replace />} />
           <Route
             path="/login"
             element={

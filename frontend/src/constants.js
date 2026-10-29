@@ -21,6 +21,36 @@ export const STATUS_LABELS = {
   finalizada: "Finalizada",
 };
 
+// Monetización (espejo de backend/app/models/enums.py)
+export const PAYMENT_KIND_LABELS = {
+  publicacion: "Publicación",
+  destacado: "Destacado",
+};
+
+export const PAYMENT_STATUS_LABELS = {
+  pendiente: "Pendiente",
+  aprobado: "Aprobado",
+  rechazado: "Rechazado",
+};
+
+// Revisión del contenido de la publicación (espejo de PublicationReviewStatus)
+export const REVIEW_STATUS_LABELS = {
+  pendiente: "Pendiente de aprobación",
+  aprobada: "Aprobada",
+  rechazada: "Rechazada",
+};
+
+export const REVIEW_STATUS_STYLE = {
+  pendiente: "bg-amber-50 text-amber-700 border-amber-200",
+  aprobada: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  rechazada: "bg-red-50 text-red-700 border-red-200",
+};
+
+export function isFeatured(featuredUntil) {
+  if (!featuredUntil) return false;
+  return new Date(featuredUntil).getTime() > Date.now();
+}
+
 export const REPORT_REASONS = [
   { value: "spam", label: "Publicidad o spam" },
   { value: "intermediario_real", label: "Es un intermediario, no un dueño directo" },

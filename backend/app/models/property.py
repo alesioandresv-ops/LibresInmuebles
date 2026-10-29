@@ -21,6 +21,7 @@ from app.models.enums import (
     PropertyCurrency,
     PropertyStatus,
     PropertyType,
+    PublicationReviewStatus,
 )
 
 
@@ -71,6 +72,26 @@ class Property(Base):
     contact_whatsapp: Mapped[str | None] = mapped_column(String(30))
     allow_whatsapp: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
+    # Monetización: pago de publicación aprobado + destacado vigente hasta fecha.
+    publication_paid: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    featured_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Moderación del contenido: las publicaciones nuevas quedan pendientes hasta que
+    # el staff las aprueba (configurable con PUBLICATION_REVIEW_REQUIRED).
+    review_status: Mapped[PublicationReviewStatus] = mapped_column(
+        Enum(
+            PublicationReviewStatus,
+            values_callable=lambda e: [m.value for m in e],
+            name="publication_review_status",
+            native_enum=False,
+        ),
+        nullable=False,
+        default=PublicationReviewStatus.PENDING,
+        server_default=PublicationReviewStatus.APPROVED.value,
+        index=True,
+    )
+    review_note: Mapped[str | None] = mapped_column(Text)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
     )
@@ -84,6 +105,7 @@ class Property(Base):
     )
     reports: Mapped[list["Report"]] = relationship(back_populates="property", cascade="all, delete-orphan")
     inquiries: Mapped[list["Inquiry"]] = relationship(back_populates="property", cascade="all, delete-orphan")
+    payments: Mapped[list["Payment"]] = relationship(back_populates="property_ref", cascade="all, delete-orphan")
 
     __table_args__ = (
         CheckConstraint("price >= 0", name="ck_properties_price_non_negative"),

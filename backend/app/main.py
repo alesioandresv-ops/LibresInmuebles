@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import auth, communication, health, legal, moderation, properties
+from app.api.routes import admin, admin_panel, auth, communication, health, legal, moderation, payments, properties
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 
@@ -37,7 +37,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="LibreInmuebles API",
         description="Marketplace P2P 'Dueño Directo' — Paso de los Libres, Corrientes.",
-        version="0.9.0",
+        version="0.10.0",
         **docs_kwargs,
     )
 
@@ -57,10 +57,26 @@ def create_app() -> FastAPI:
 
     app.include_router(auth.router)
     app.include_router(properties.router)
+    app.include_router(admin.router)
+    app.include_router(admin_panel.router)
+    app.include_router(payments.router)
     app.include_router(communication.router)
     app.include_router(moderation.router)
     app.include_router(legal.router)
     app.include_router(health.router)
+
+    # Panel de administración (SPA servida desde backend/app/admin_dist).
+    import os
+    from fastapi.responses import FileResponse
+
+    ADMIN_DIR = os.path.join(os.path.dirname(__file__), "admin_dist")
+    if os.path.exists(ADMIN_DIR):
+        assets_dir = os.path.join(ADMIN_DIR, "assets")
+        if os.path.exists(assets_dir):
+            app.mount("/admin/assets", StaticFiles(directory=assets_dir), name="admin-assets")
+        @app.get("/admin/{full_path:path}")
+        def serve_admin(full_path: str):
+            return FileResponse(os.path.join(ADMIN_DIR, "index.html"))
 
     return app
 

@@ -26,7 +26,7 @@ cd backend; .\.venv\Scripts\python main.py
 # Frontend — dev desde la raíz (proxy Vite a :8000, UI en http://localhost:5173)
 npm run dev
 
-# Tests backend (suite completa ~91 tests, ~90s, SQLite en memoria)
+# Tests backend (suite completa ~118 tests, ~4-5 min, SQLite en memoria)
 cd backend; .\.venv\Scripts\python -m pytest tests -q
 
 # Un archivo de tests puntual
@@ -38,6 +38,10 @@ cd frontend; npm run build
 
 # Migraciones (la URL sale de backend/.env vía app.core.config, no de alembic.ini)
 cd backend; .\.venv\Scripts\python -m alembic upgrade head
+
+# Borrado destructivo de usuarios/publicaciones (local o prod según DATABASE_URL)
+cd backend; .\.venv\Scripts\python -m app.scripts.wipe_data --yes
+cd backend; .\.venv\Scripts\python -m app.scripts.wipe_data --yes --keep-staff
 
 # Smoke contra producción (necesita UTF-8 para la salida en consola de Windows)
 $env:PYTHONUTF8="1"; $env:SMOKE_API_URL="https://libreinmuebles-api.onrender.com"; `

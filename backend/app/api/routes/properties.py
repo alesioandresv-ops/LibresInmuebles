@@ -5,8 +5,9 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_optional_current_user
 from app.core.database import get_db
+from app.core.exceptions import ResourceNotFoundError
 from app.models import Property, User
-from app.models.enums import OperationType, PropertyStatus, PropertyType
+from app.models.enums import OperationType, PropertyStatus, PropertyType, PublicationReviewStatus
 from app.repositories.property_repository import PropertySearchParams
 from app.schemas.property import (
     Paginated,
@@ -39,6 +40,7 @@ def _card(item: Property) -> PropertyCardOut:
         bathrooms=item.bathrooms,
         primary_image_url=primary.url if primary else None,
         owner_id=item.owner_id,
+        featured_until=item.featured_until,
         created_at=item.created_at,
     )
 
@@ -69,6 +71,10 @@ def _to_detailed(item: Property, current: User | None, include_contact: bool) ->
         has_gas=item.has_gas,
         has_internet=item.has_internet,
         images=item.images,
+        publication_paid=item.publication_paid,
+        featured_until=item.featured_until,
+        review_status=item.review_status,
+        review_note=item.review_note,
         created_at=item.created_at,
         updated_at=item.updated_at,
     )
@@ -151,6 +157,10 @@ def get_property(
 ) -> PropertyDetailedOut:
     service = PropertyService(db)
     item = service._get_or_404(property_id)
+    if item.review_status != PublicationReviewStatus.APPROVED:
+        is_privileged = current is not None and (current.id == item.owner_id or current.is_staff)
+        if not is_privileged:
+            raise ResourceNotFoundError("Propiedad no encontrada.")
     include_contact = current is not None
     return _to_detailed(item, current, include_contact)
 

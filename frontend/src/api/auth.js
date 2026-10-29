@@ -12,6 +12,13 @@ export function fetchMe() {
   return apiFetch("/auth/me");
 }
 
+export function becomeOwner(declarationTitular) {
+  return apiFetch("/auth/become-owner", {
+    method: "POST",
+    body: { declaration_titular: Boolean(declarationTitular) },
+  });
+}
+
 export function forgotPassword(email) {
   return apiFetch("/auth/forgot-password", { method: "POST", body: { email } });
 }
