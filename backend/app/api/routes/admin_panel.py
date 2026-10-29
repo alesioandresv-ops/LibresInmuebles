@@ -160,33 +160,43 @@ def delete_user(
     if user is None:
         raise ResourceNotFoundError("Usuario no encontrado.")
 
-    # Import lazy para no romper si falta Inquiry
-    try:
-        from app.models import Inquiry  # type: ignore
-    except ImportError:
-        Inquiry = None
+    from app.models import Property, Payment
+    from app.models.property import PropertyImage  # ajustá import según tu models/__init__.py
+    import uuid
 
-    # Borrar dependencias que bloquean el DELETE
     try:
+        # 1. Borrar imágenes y propiedades del usuario
+        props = db.query(Property).filter(Property.owner_id == user_id).all()
+        for p in props:
+            db.query(PropertyImage).filter(PropertyImage.property_id == p.id).delete(synchronize_session=False)
         db.query(Property).filter(Property.owner_id == user_id).delete(synchronize_session=False)
-        db.query(Payment).filter(Payment.user_id == user_id).delete(synchronize_session=False)
-        if Inquiry is not None:
-            db.query(Inquiry).filter(
-                (Inquiry.sender_id == user_id) | (Inquiry.owner_id == user_id)
-            ).delete(synchronize_session=False)
-        db.flush()
 
-        repo.delete(user)
+        # 2. Borrar todo lo que referencia al usuario
+        db.query(Payment).filter(Payment.user_id == user_id).delete(synchronize_session=False)
+
+        # Intentar borrar tablas opcionales si existen
+        for table_name in ["inquiry", "inquiries", "reports", "favorites", "property_favorites", "responses"]:
+            try:
+                db.execute(f'DELETE FROM {table_name} WHERE user_id = {user_id} OR owner_id = {user_id} OR sender_id = {user_id} OR reporter_id = {user_id}')
+            except Exception:
+                db.rollback()
+
+        db.flush()
+        db.delete(user)
         db.commit()
-    except Exception:
+        return
+    except Exception as e:
         db.rollback()
-        # Soft-delete para no dejar 500 nunca
+        # Soft delete REAL, con email único para no acumular deleted_
         user = repo.get_by_id(user_id)
         if user:
             user.is_active = False
             user.is_staff = False
-            user.email = f"deleted_{user.id}_{user.email[:80]}"
+            # email único que no viola unique constraint
+            user.email = f"deleted_{user.id}_{uuid.uuid4().hex[:8]}@deleted.local"
             db.commit()
+            return
+        raise
 
 
 @router.post(
