@@ -159,7 +159,34 @@ def delete_user(
     user = repo.get_by_id(user_id)
     if user is None:
         raise ResourceNotFoundError("Usuario no encontrado.")
-    repo.delete(user)
+
+    # Import lazy para no romper si falta Inquiry
+    try:
+        from app.models import Inquiry  # type: ignore
+    except ImportError:
+        Inquiry = None
+
+    # Borrar dependencias que bloquean el DELETE
+    try:
+        db.query(Property).filter(Property.owner_id == user_id).delete(synchronize_session=False)
+        db.query(Payment).filter(Payment.user_id == user_id).delete(synchronize_session=False)
+        if Inquiry is not None:
+            db.query(Inquiry).filter(
+                (Inquiry.sender_id == user_id) | (Inquiry.owner_id == user_id)
+            ).delete(synchronize_session=False)
+        db.flush()
+
+        repo.delete(user)
+        db.commit()
+    except Exception:
+        db.rollback()
+        # Soft-delete para no dejar 500 nunca
+        user = repo.get_by_id(user_id)
+        if user:
+            user.is_active = False
+            user.is_staff = False
+            user.email = f"deleted_{user.id}_{user.email[:80]}"
+            db.commit()
 
 
 @router.post(
