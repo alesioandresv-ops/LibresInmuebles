@@ -161,38 +161,31 @@ def delete_user(
         raise ResourceNotFoundError("Usuario no encontrado.")
 
     from app.models import Property, Payment
-    from app.models.property import PropertyImage  # ajustá import según tu models/__init__.py
+    from sqlalchemy import text
     import uuid
 
     try:
-        # 1. Borrar imágenes y propiedades del usuario
-        props = db.query(Property).filter(Property.owner_id == user_id).all()
-        for p in props:
-            db.query(PropertyImage).filter(PropertyImage.property_id == p.id).delete(synchronize_session=False)
-        db.query(Property).filter(Property.owner_id == user_id).delete(synchronize_session=False)
-
-        # 2. Borrar todo lo que referencia al usuario
-        db.query(Payment).filter(Payment.user_id == user_id).delete(synchronize_session=False)
-
-        # Intentar borrar tablas opcionales si existen
-        for table_name in ["inquiry", "inquiries", "reports", "favorites", "property_favorites", "responses"]:
-            try:
-                db.execute(f'DELETE FROM {table_name} WHERE user_id = {user_id} OR owner_id = {user_id} OR sender_id = {user_id} OR reporter_id = {user_id}')
-            except Exception:
-                db.rollback()
-
-        db.flush()
-        db.delete(user)
+        # Borrar imágenes de sus propiedades con SQL crudo (no importa el nombre del modelo)
+        db.execute(text("DELETE FROM property_images WHERE property_id IN (SELECT id FROM properties WHERE owner_id = :uid)"), {"uid": user_id})
+        db.execute(text("DELETE FROM properties WHERE owner_id = :uid"), {"uid": user_id})
+        db.execute(text("DELETE FROM payments WHERE user_id = :uid"), {"uid": user_id})
+        db.execute(text("DELETE FROM inquiries WHERE sender_id = :uid OR owner_id = :uid"), {"uid": user_id})
+        db.execute(text("DELETE FROM reports WHERE reporter_id = :uid OR reported_user_id = :uid"), {"uid": user_id})
+        
         db.commit()
+        # Ahora sí borrar el usuario
+        user = repo.get_by_id(user_id)
+        if user:
+            db.delete(user)
+            db.commit()
         return
     except Exception as e:
         db.rollback()
-        # Soft delete REAL, con email único para no acumular deleted_
+        print(f"DELETE USER FALLBACK ERROR: {e}")
         user = repo.get_by_id(user_id)
         if user:
             user.is_active = False
             user.is_staff = False
-            # email único que no viola unique constraint
             user.email = f"deleted_{user.id}_{uuid.uuid4().hex[:8]}@deleted.local"
             db.commit()
             return
