@@ -203,3 +203,7 @@ Pendientes identificados (ideas para lo que falta):
 - [ ] Revisión de los textos legales por un abogado antes de escalar (recomendado).
 - [ ] Evaluar dominio propio (`libreinmuebles.com.ar`) y migrar el correo a `soporte@…`.
 - [ ] Commit/push de las páginas legales, `docs/manual-usuario.md` y el arreglo de fotos (cambios aún sin commitear).
+## 2026-10-29 — Fix: borrado de usuarios desde panel admin fallaba en producción
+- **Síntoma**: el botón "Borrar" del panel no eliminaba usuarios; quedaban como `deleted_*@example.com`baneados.
+- **Causa**: en el fallback de borrado crudo de `admin_panel.py` se usaba `DELETE FROM payments WHERE user_id = ...`, pero la columna real es `payer_id` → `UndefinedColumn` → caía siempre al fallback de desactivación.
+- **Fix**: `user_id` → `payer_id` en `backend/app/api/routes/admin_panel.py`. Tests admin pasan (21).
