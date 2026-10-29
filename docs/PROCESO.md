@@ -207,3 +207,4 @@ Pendientes identificados (ideas para lo que falta):
 - **Síntoma**: el botón "Borrar" del panel no eliminaba usuarios; quedaban como `deleted_*@example.com`baneados.
 - **Causa**: en el fallback de borrado crudo de `admin_panel.py` se usaba `DELETE FROM payments WHERE user_id = ...`, pero la columna real es `payer_id` → `UndefinedColumn` → caía siempre al fallback de desactivación.
 - **Fix**: `user_id` → `payer_id` en `backend/app/api/routes/admin_panel.py`. Tests admin pasan (21).
+- **2do fix (mismo día)**: el log de producción mostró el siguiente error en cadena: `inquiries.owner_id` y `reports.reported_user_id` tampoco existen (en `inquiries` el dueño se determina por `property_id`, y en `reports` solo hay `reporter_id`). Simplificadas ambas sentencias a `sender_id` / `reporter_id`; inquiries/replies/reports de las propiedades del usuario ya se borran por CASCADE al eliminar `properties`. Tests: 25 passed.

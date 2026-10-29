@@ -184,8 +184,8 @@ def delete_user(
         db.execute(text("DELETE FROM property_images WHERE property_id IN (SELECT id FROM properties WHERE owner_id = :uid)"), {"uid": user_id})
         db.execute(text("DELETE FROM properties WHERE owner_id = :uid"), {"uid": user_id})
         db.execute(text("DELETE FROM payments WHERE payer_id = :uid"), {"uid": user_id})
-        db.execute(text("DELETE FROM inquiries WHERE sender_id = :uid OR owner_id = :uid"), {"uid": user_id})
-        db.execute(text("DELETE FROM reports WHERE reporter_id = :uid OR reported_user_id = :uid"), {"uid": user_id})
+        db.execute(text("DELETE FROM inquiries WHERE sender_id = :uid"), {"uid": user_id})
+        db.execute(text("DELETE FROM reports WHERE reporter_id = :uid"), {"uid": user_id})
         
         db.commit()
         # Ahora sí borrar el usuario
