@@ -207,7 +207,17 @@ export default function PropertyDetail() {
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           {/* Galería */}
-          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+          <div className="relative bg-white rounded-xl border border-gray-200 overflow-hidden">
+            {property.status === "vendida" && (
+              <div className="pointer-events-none absolute -left-10 top-4 z-10 w-44 -rotate-45 bg-red-600/95 py-1.5 text-center text-sm font-bold uppercase tracking-wide text-white shadow-md">
+                Vendida
+              </div>
+            )}
+            {property.status === "alquilada" && (
+              <div className="pointer-events-none absolute -left-10 top-4 z-10 w-44 -rotate-45 bg-blue-600/95 py-1.5 text-center text-sm font-bold uppercase tracking-wide text-white shadow-md">
+                Alquilada
+              </div>
+            )}
             {activeImage ? (
               <img src={activeImage} alt={property.title} className="w-full h-80 sm:h-96 object-cover" />
             ) : (

@@ -21,7 +21,8 @@ La guía técnica de referencia (arquitectura, comandos, gotchas de deploy) vive
 
 - **Producción**: API en `https://libreinmuebles-api.onrender.com` (Render Free) · SPA en `https://libres-inmuebles.vercel.app` (Vercel) · Postgres + Storage en Supabase.
 - **Repo**: monorepo `backend/` (FastAPI + SQLAlchemy 2 + Alembic) y `frontend/` (React 19 + Vite + Tailwind v4 + Vitest). Rama `main`.
-- **Último estado verificado** (29/10/2026): **118 tests backend verdes** · **43 tests frontend verdes** · `npm run build` por verificar · monetización + revisión de publicaciones + panel de admin implementados.
+- **Último estado verificado** (07/11/2026): **tests backend (5 archivos afectados) verdes** · **43 tests frontend verdes** · `npm run build` OK · monetización + revisión de publicaciones + panel de admin implementados.
+- **Estados vendida/alquilada** (07/11/2026): nueva sesión — ver entrada al final de la bitácora.
 - **Páginas legales** (14/10/2026): `/terminos` y `/privacidad` publicadas con los datos del titular cargados (ver sesión 7).
 - **Commits en curso (25/09/2026)**: el usuario **aprobó** el rediseño y pidió commits separados. `constants.js` fusiona el helper `operationPeriod` (rediseño) con el catálogo de barrios, así que el reparto pragmático es: (1) `feat: rediseño visual LibreInmuebles 2.0` (incluye catálogo + `NeighborhoodPicker`, que nacieron junto al rediseño), (2) `feat: SEO básico (robots, sitemap, JSON-LD)`, (3) `docs: bitácora, AGENTS y README`. Objetivo: cada commit **compila y pasa tests**.
 - **Servidores de dev** (si están levantados): API en `http://localhost:8000`, frontend en `http://localhost:5173`. Recordar **Ctrl+F5** tras cambios estáticos (cache del navegador).
@@ -213,3 +214,12 @@ Pendientes identificados (ideas para lo que falta):
 - Instagram real (`https://www.instagram.com/libreinmuebles`) en el icono del footer (antes era `#`).
 - WhatsApp de contacto de LibreInmuebles (+54 9 377 468-309 → `wa.me/5493772468309`) agregado junto al email, con icono propio. Facebook/X siguen como placeholder sin URL.
 - Verificado: `npm test` (43 passed) y `npm run build` OK.
+
+## 2026-11-07 � Estados vendida / alquilada con banda diagonal
+
+Pedido: que la publicaci�n **no desaparezca** cuando se concreta la operaci�n, y que muestre una banda cruzada (sup. izquierda) con VENDIDA o ALQUILADA seg�n la operaci�n, para se�alizar al p�blico que s� se concretan ventas/alquileres.
+
+- **Backend**: PropertyStatus suma SOLD='vendida' y RENTED='alquilada' (enums.py). Migraci�n 6c2a8d4e1b7 que hace ALTER TYPE property_status ADD VALUE IF NOT EXISTS en Postgres (con commit tras cada valor) y no-op en SQLite. communication_service.create_inquiry ahora bloquea consultas sobre finalizada/vendida/alquilada con mensaje gen�rico. El feed sigue excluyendo solo inalizada: vendida/alquilada quedan visibles con banda. El due�o elige el estado v�a el selector de Mis publicaciones (o staff desde moderaci�n).
+- **Frontend**: STATUS_LABELS con los 5 estados; MyProperties suma las 2 opciones al selector + badges rojo/azul; PropertyCard y PropertyDetail muestran banda diagonal -45� (roja VENDIDA / azul ALQUILADA) sobre la foto, que reemplaza al badge peque�o; test de cat�logo actualizado.
+- **Verificaci�n**: 54 tests backend de los archivos afectados verdes, 43 frontend verdes, 
+pm run build OK, lembic upgrade head aplicado en dev local (SQLite). Pendiente: push a main ? Render ejecuta la migraci�n contra Supabase (ALTER TYPE no destructivo).

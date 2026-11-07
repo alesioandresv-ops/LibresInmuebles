@@ -21,9 +21,13 @@ class CommunicationService:
         prop = self.db.get(Property, data.property_id)
         if prop is None:
             raise ResourceNotFoundError("Propiedad no encontrada.")
-        if prop.status == PropertyStatus.FINISHED:
+        if prop.status in (
+            PropertyStatus.FINISHED,
+            PropertyStatus.SOLD,
+            PropertyStatus.RENTED,
+        ):
             raise BadRequestError(
-                "Esta publicación está finalizada, no se pueden enviar consultas."
+                "Esta publicación ya no está activa, no se pueden enviar consultas."
             )
         if prop.owner_id == user.id:
             raise BadRequestError("No podés consultar sobre tu propia publicación.")

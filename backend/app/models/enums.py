@@ -28,6 +28,8 @@ class PropertyStatus(str, enum.Enum):
     AVAILABLE = "disponible"
     NEGOTIATION = "en_negociacion"
     FINISHED = "finalizada"
+    SOLD = "vendida"
+    RENTED = "alquilada"
 
 
 class PublicationReviewStatus(str, enum.Enum):

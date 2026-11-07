@@ -40,7 +40,7 @@ describe("catálogos", () => {
   });
   it("estados de publicación completos", () => {
     expect(Object.keys(STATUS_LABELS).sort()).toEqual(
-      ["disponible", "en_negociacion", "finalizada"].sort()
+      ["disponible", "en_negociacion", "finalizada", "vendida", "alquilada"].sort()
     );
   });
   it("motivos de reporte con valores únicos", () => {

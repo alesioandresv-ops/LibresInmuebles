@@ -19,6 +19,8 @@ export const STATUS_LABELS = {
   disponible: "Disponible",
   en_negociacion: "En negociación",
   finalizada: "Finalizada",
+  vendida: "Vendida",
+  alquilada: "Alquilada",
 };
 
 // Monetización (espejo de backend/app/models/enums.py)

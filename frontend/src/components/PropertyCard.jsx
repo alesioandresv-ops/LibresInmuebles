@@ -42,16 +42,27 @@ export default function PropertyCard({ property: p }) {
                 ★ Destacado
               </span>
             )}
-            {unavailable && (
+            {unavailable && p.status !== "vendida" && p.status !== "alquilada" && (
               <span
                 className={`rounded-md px-2.5 py-1 text-xs font-medium text-white shadow-sm ${
-                  p.status === "finalizada" ? "bg-red-500/90" : p.status === "en_negociacion" ? "bg-amber-500/90" : "bg-slate-600/90"
+                  p.status === "finalizada" ? "bg-red-500/90" : "bg-amber-500/90"
                 }`}
               >
                 {STATUS_LABELS[p.status]}
               </span>
             )}
           </div>
+
+          {p.status === "vendida" && (
+            <div className="pointer-events-none absolute -left-9 top-3 z-10 w-36 -rotate-45 bg-red-600/95 py-1 text-center text-xs font-bold uppercase tracking-wide text-white shadow-md">
+              Vendida
+            </div>
+          )}
+          {p.status === "alquilada" && (
+            <div className="pointer-events-none absolute -left-9 top-3 z-10 w-36 -rotate-45 bg-blue-600/95 py-1 text-center text-xs font-bold uppercase tracking-wide text-white shadow-md">
+              Alquilada
+            </div>
+          )}
         </div>
 
         <div className="p-4">
