@@ -422,3 +422,36 @@ def test_review_unknown_property_returns_404(client):
     c, TestSession = client
     admin = staff_token(c, TestSession)
     assert review_property(c, admin, 9999, approve=True).status_code == 404
+
+
+def test_admin_can_change_property_status(client):
+    c, TestSession = client
+    owner = register(c, OWNER)
+    prop = publish(c, owner)
+    admin = staff_token(c, TestSession)
+
+    resp = c.patch(
+        f"/api/admin/properties/{prop['id']}/status",
+        json={"status": "alquilada"},
+        headers=auth(admin),
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["status"] == "alquilada"
+
+    # El dueño ve el estado actualizado
+    detail = c.get(f"/properties/{prop['id']}", headers=auth(owner)).json()
+    assert detail["status"] == "alquilada"
+
+
+def test_change_property_status_requires_staff(client):
+    c, _TestSession = client
+    owner = register(c, OWNER)
+    prop = publish(c, owner)
+
+    resp = c.patch(
+        f"/api/admin/properties/{prop['id']}/status",
+        json={"status": "alquilada"},
+        headers=auth(owner),
+    )
+    assert resp.status_code in (401, 403), resp.text

@@ -16,12 +16,14 @@ from app.models import Payment, Property, User
 from app.models.enums import PaymentStatus, PublicationReviewStatus
 from app.repositories.property_repository import PropertyRepository
 from app.repositories.user_repository import UserRepository
+from app.models.enums import PropertyStatus
 from app.schemas.auth import AdminResetPasswordRequest, TokenOut, UserAdminUpdate, UserLogin, UserOut
 from app.schemas.property import (
     AdminFeaturedUpdate,
     AdminPropertyReviewUpdate,
     Paginated,
     PropertyAdminOut,
+    StatusUpdate,
 )
 from app.services.property_service import PropertyService
 from app.services.storage_service import StorageService
@@ -278,6 +280,21 @@ def review_property(
     else:
         raise BadRequestError("Se requiere 'status' o 'approve'.")
     prop = PropertyService(db).review(property_id, staff, approve, data.note)
+    return _admin_out(prop)
+
+
+@router.patch(
+    "/properties/{property_id}/status",
+    response_model=PropertyAdminOut,
+    summary="Cambiar estado de una propiedad (admin)",
+)
+def set_property_status(
+    property_id: int,
+    data: StatusUpdate,
+    staff: User = Depends(get_current_staff_user),
+    db: Session = Depends(get_db),
+) -> PropertyAdminOut:
+    prop = PropertyService(db).change_status(staff, property_id, data.status)
     return _admin_out(prop)
 
 

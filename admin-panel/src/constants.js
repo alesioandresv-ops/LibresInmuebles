@@ -10,6 +10,22 @@ export const REVIEW_STATUS_STYLE = {
   rechazada: "bg-gray-100 text-gray-600 border-gray-200",
 };
 
+export const PROPERTY_STATUS_LABELS = {
+  disponible: "Disponible",
+  en_negociacion: "En negociación",
+  finalizada: "Finalizada",
+  vendida: "Vendida",
+  alquilada: "Alquilada",
+};
+
+export const PROPERTY_STATUS_OPTIONS = [
+  { value: "disponible", label: "Disponible" },
+  { value: "en_negociacion", label: "En negociación" },
+  { value: "finalizada", label: "Finalizada" },
+  { value: "vendida", label: "Vendida" },
+  { value: "alquilada", label: "Alquilada" },
+];
+
 export const PAYMENT_KIND_LABELS = {
   publicacion: "Publicación",
   destacado: "Destacado",

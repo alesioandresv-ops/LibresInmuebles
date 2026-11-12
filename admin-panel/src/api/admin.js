@@ -36,4 +36,7 @@ export const reviewProperty = (id, status, note) =>
 export const setFeatured = (id, isFeatured, days = 30) =>
   http.patch(`/api/admin/properties/${id}/featured`, { is_featured: isFeatured, days });
 
+export const setPropertyStatus = (id, status) =>
+  http.patch(`/api/admin/properties/${id}/status`, { status });
+
 export const deleteProperty = (id) => http.delete(`/api/admin/properties/${id}`);

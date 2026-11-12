@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { deleteProperty, listProperties, reviewProperty, setFeatured } from "../api/admin.js";
-import { REVIEW_STATUS_LABELS, REVIEW_STATUS_STYLE, formatDateTime, formatPrice, isFeatured } from "../constants.js";
+import { deleteProperty, listProperties, reviewProperty, setFeatured, setPropertyStatus } from "../api/admin.js";
+import {
+  PROPERTY_STATUS_LABELS,
+  PROPERTY_STATUS_OPTIONS,
+  REVIEW_STATUS_LABELS,
+  REVIEW_STATUS_STYLE,
+  formatDateTime,
+  formatPrice,
+  isFeatured,
+} from "../constants.js";
 
 const TABS = [
   { value: "pending", label: "Pendientes" },
@@ -78,6 +86,21 @@ export default function Properties() {
       setData((d) => ({ ...d, items: d.items.map((p) => (p.id === updated.id ? updated : p)) }));
     } catch (e) {
       setError(e.message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleStatusChange(item, newStatus) {
+    if (!newStatus || newStatus === item.status) return;
+    setBusyId(item.id);
+    setError(null);
+    try {
+      const updated = await setPropertyStatus(item.id, newStatus);
+      setData((d) => ({ ...d, items: d.items.map((p) => (p.id === updated.id ? updated : p)) }));
+    } catch (e) {
+      setError(e.message);
+      await load(data.page);
     } finally {
       setBusyId(null);
     }
@@ -169,6 +192,9 @@ export default function Properties() {
                       <span className={`text-xs px-2 py-0.5 rounded-full border ${p.publication_paid ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-gray-200 bg-gray-50 text-gray-600"}`}>
                         {p.publication_paid ? "Pago acreditado" : "Sin pago acreditado"}
                       </span>
+                      <span className="text-xs px-2 py-0.5 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-700">
+                        {PROPERTY_STATUS_LABELS[p.status] ?? p.status}
+                      </span>
                     </div>
                     <p className="text-sm text-gray-600 mt-1">{formatPrice(p.currency, p.price)} · {p.neighborhood} · {p.address}</p>
                     <p className="text-sm text-gray-700 mt-1">
@@ -199,6 +225,18 @@ export default function Properties() {
                       <button disabled={busyId === p.id} onClick={() => handleFeatured(p, !featured)} className={`px-3 py-1.5 rounded-md disabled:opacity-40 text-xs font-medium ${featured ? "border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100" : "bg-amber-500 hover:bg-amber-600 text-white"}`}>
                         {featured ? "Quitar destacado" : "★ Destacar"}
                       </button>
+                      <select
+                        value={p.status}
+                        disabled={busyId === p.id}
+                        onChange={(e) => handleStatusChange(p, e.target.value)}
+                        className="px-2 py-1.5 rounded-md border border-gray-300 text-xs font-medium bg-white disabled:opacity-40"
+                      >
+                        {PROPERTY_STATUS_OPTIONS.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            Estado: {o.label}
+                          </option>
+                        ))}
+                      </select>
                       <button disabled={busyId === p.id} onClick={() => handleDelete(p)} className="px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white text-xs font-medium">
                         Borrar
                       </button>

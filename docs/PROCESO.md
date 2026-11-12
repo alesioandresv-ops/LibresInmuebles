@@ -223,3 +223,11 @@ Pedido: que la publicaciÛn **no desaparezca** cuando se concreta la operaciÛn, y
 - **Frontend**: STATUS_LABELS con los 5 estados; MyProperties suma las 2 opciones al selector + badges rojo/azul; PropertyCard y PropertyDetail muestran banda diagonal -45∞ (roja VENDIDA / azul ALQUILADA) sobre la foto, que reemplaza al badge pequeÒo; test de cat·logo actualizado.
 - **VerificaciÛn**: 54 tests backend de los archivos afectados verdes, 43 frontend verdes, 
 pm run build OK, lembic upgrade head aplicado en dev local (SQLite). Pendiente: push a main ? Render ejecuta la migraciÛn contra Supabase (ALTER TYPE no destructivo).
+
+## 2026-11-12 ‚Äî Panel admin: cambio de estado de propiedades
+
+- **Contexto**: para marcar el d√∫plex de una due√±a como alquilado se descart√≥ resetear su contrase√±a (privacidad). Soluci√≥n correcta: capacidad administrativa expl√≠cita.
+- **Backend**: nuevo endpoint `PATCH /api/admin/properties/{id}/status` (staff), reutiliza `PropertyService.change_status`, que ya permit√≠a staff. Sin migraciones.
+- **Panel**: selector "Estado" por fila en Publicaciones + badge del estado actual (`PROPERTY_STATUS_LABELS` en `constants.js`).
+- **Tests**: 2 nuevos en `tests/test_admin.py` (staff OK, no-staff 401/403). Suite admin 18/18.
+- **Pendiente**: carrusel "Recientemente alquiladas" en la home cuando haya 3+ alquiladas (hoy: 1).
