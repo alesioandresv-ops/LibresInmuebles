@@ -42,6 +42,7 @@ const emptyForm = {
   has_internet: false,
   contact_whatsapp: "",
   allow_whatsapp: false,
+  owner_name: "",
 };
 
 export default function EditProperty() {
@@ -86,6 +87,7 @@ export default function EditProperty() {
           has_internet: item.has_internet,
           contact_whatsapp: item.contact?.whatsapp ?? "",
           allow_whatsapp: item.contact?.allow_whatsapp ?? false,
+          owner_name: item.owner_name ?? "",
         });
         setImages(item.images);
       } catch (e) {
@@ -129,6 +131,7 @@ export default function EditProperty() {
       has_internet: form.has_internet,
       contact_whatsapp: form.contact_whatsapp.trim() || null,
       allow_whatsapp: form.allow_whatsapp,
+      owner_name: form.owner_name.trim() || null,
     };
   }
 
@@ -385,6 +388,10 @@ export default function EditProperty() {
         </div>
 
         <div className="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label className={labelCls}>Nombre del dueño (opcional)</label>
+            <input className={inputCls} placeholder="Si publicás en nombre de un tercero" value={form.owner_name} onChange={set("owner_name")} />
+          </div>
           <div>
             <label className={labelCls}>WhatsApp de contacto (opcional)</label>
             <input className={inputCls} placeholder="5493457000000" value={form.contact_whatsapp} onChange={set("contact_whatsapp")} />

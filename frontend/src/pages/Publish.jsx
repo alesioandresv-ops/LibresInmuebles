@@ -40,6 +40,7 @@ const initialForm = {
   has_internet: false,
   contact_whatsapp: "",
   allow_whatsapp: false,
+  owner_name: "",
 };
 
 const inputCls =
@@ -102,6 +103,7 @@ export default function Publish() {
       has_internet: form.has_internet,
       contact_whatsapp: form.contact_whatsapp || null,
       allow_whatsapp: form.allow_whatsapp,
+      owner_name: form.owner_name.trim() || null,
     };
   }
 
@@ -504,6 +506,18 @@ export default function Publish() {
             </div>
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
+                <label className={labelCls} htmlFor="owner_name">
+                  Nombre del dueño (opcional)
+                </label>
+                <input
+                  id="owner_name"
+                  className={inputCls}
+                  placeholder="Si publicás en nombre de un tercero"
+                  value={form.owner_name}
+                  onChange={set("owner_name")}
+                />
+              </div>
+              <div>
                 <label className={labelCls} htmlFor="contact_whatsapp">
                   WhatsApp de contacto (opcional)
                 </label>
@@ -515,11 +529,11 @@ export default function Publish() {
                   onChange={set("contact_whatsapp")}
                 />
               </div>
-              <label className="flex items-center gap-2 self-end border rounded-md px-3 py-2 cursor-pointer hover:border-brand-500">
-                <input type="checkbox" checked={form.allow_whatsapp} onChange={set("allow_whatsapp")} className="w-4 h-4 text-brand-600" />
-                Mostrar botón de WhatsApp a los visitantes
-              </label>
             </div>
+            <label className="flex items-center gap-2 border rounded-md px-3 py-2 cursor-pointer hover:border-brand-500 w-fit">
+              <input type="checkbox" checked={form.allow_whatsapp} onChange={set("allow_whatsapp")} className="w-4 h-4 text-brand-600" />
+              Mostrar botón de WhatsApp a los visitantes
+            </label>
             <p className="text-xs text-gray-500">
               El teléfono y WhatsApp solo se muestran a usuarios registrados que visitan tu publicación.
             </p>

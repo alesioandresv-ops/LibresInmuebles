@@ -243,3 +243,13 @@ pm run build OK, lembic upgrade head aplicado en dev local (SQLite). Pendiente:
 - **Backend**: `PropertyRepository._list` sin filtro de status explícito ahora excluye `finalizada`, `vendida` y `alquilada` (`NOT IN`). Con `status` explícito (como el que pide el carrusel) siguen consultables. Sin migraciones.
 - **Tests**: nuevo `test_feed_excludes_alquilada_y_vendida_del_listado_publico` en `test_properties.py` (vigente visible; alquilada/vendida fuera del feed pero alcanzables por filtro). 22/22 properties + 27/27 comms/moderación verdes.
 - **Nota frontend**: el carrusel ya pedía `status=alquilada` explícito, por lo que no requirió cambios.
+
+
+## 2026-11-13 — Nombre del dueño por publicación + cuenta institucional
+
+- Nuevo campo `properties.owner_name` (opcional, String(120)): nombre del dueño real que el publisher escribe al publicar/editar. Migración `a1b2c3d4e5f7_property_owner_name`.
+- Backend: `PropertyCreate`/`PropertyUpdate` aceptan `owner_name` (nullable); la ficha detallada lo devuelve. Publicaciones viejas quedan con `NULL` y siguen mostrando el nombre del perfil.
+- Frontend: input "Nombre del dueño (opcional)" en Publicar y Editar (junto al WhatsApp); la ficha pública muestra `owner_name` si existe, y en ese caso **oculta el email del publisher** y su botón mailto (el contacto se hace por WhatsApp o por el formulario de consulta de la plataforma).
+- Cuenta institucional: script `app.scripts.rename_publisher_account` renombra el perfil de `alesioandresv@gmail.com` a "Libre Inmuebles" sin tocar email/rol de admin. Pendiente de correr en producción tras el deploy:
+  `python -m app.scripts.rename_publisher_account "Libre Inmuebles"`
+- Verificado: 121 tests backend (por módulos, la suite completa excede el timeout del terminal), 46 tests frontend, `vite build` OK.

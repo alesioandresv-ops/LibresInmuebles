@@ -81,6 +81,7 @@ class PropertyDirectOut(BaseModel):
     has_sewage: bool
     has_gas: bool
     has_internet: bool
+    owner_name: str | None = None
     images: list[PropertyImageOut]
     publication_paid: bool = False
     featured_until: datetime | None = None
@@ -173,6 +174,7 @@ class PropertyCreate(BaseModel):
     has_internet: bool = False
     contact_whatsapp: str | None = Field(default=None, max_length=30)
     allow_whatsapp: bool = False
+    owner_name: str | None = Field(default=None, max_length=120)
 
 
 NULLABLE_UPDATE_FIELDS = {
@@ -183,6 +185,7 @@ NULLABLE_UPDATE_FIELDS = {
     "latitude",
     "longitude",
     "contact_whatsapp",
+    "owner_name",
 }
 
 
@@ -209,6 +212,7 @@ class PropertyUpdate(BaseModel):
     status: PropertyStatus | None = None
     contact_whatsapp: str | None = Field(default=None, max_length=30)
     allow_whatsapp: bool | None = None
+    owner_name: str | None = Field(default=None, max_length=120)
 
     @model_validator(mode="after")
     def _reject_explicit_nulls(self) -> Self:

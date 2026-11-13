@@ -70,6 +70,7 @@ def _to_detailed(item: Property, current: User | None, include_contact: bool) ->
         has_sewage=item.has_sewage,
         has_gas=item.has_gas,
         has_internet=item.has_internet,
+        owner_name=item.owner_name,
         images=item.images,
         publication_paid=item.publication_paid,
         featured_until=item.featured_until,

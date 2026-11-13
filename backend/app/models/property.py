@@ -72,6 +72,10 @@ class Property(Base):
     contact_whatsapp: Mapped[str | None] = mapped_column(String(30))
     allow_whatsapp: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
+    # Nombre del dueño real del inmueble, escrito por el publisher al publicar
+    # (útil cuando publica en nombre de terceros). Si es nulo se usa el perfil.
+    owner_name: Mapped[str | None] = mapped_column(String(120))
+
     # Monetización: pago de publicación aprobado + destacado vigente hasta fecha.
     publication_paid: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     featured_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
