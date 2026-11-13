@@ -142,7 +142,7 @@ class FeaturedUpdate(BaseModel):
 
 
 class PropertyContactOut(BaseModel):
-    email: str
+    email: str | None = None
     phone: str | None = None
     whatsapp: str | None = None
     allow_whatsapp: bool

@@ -3,6 +3,7 @@ from functools import lru_cache
 import logging
 from pathlib import Path
 from typing import Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -12,6 +13,23 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 DEFAULT_SECRET = "change-me"
 
 logger = logging.getLogger("libreinmuebles")
+
+
+def _normalize_postgres_url(url: str) -> str:
+    """Fuerza el driver sincronico psycopg y TLS para Postgres/Supabase."""
+    parts = urlsplit(url)
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    # psycopg/libpq esperan 'sslmode'; algunos proveedores entregan 'ssl'.
+    if "ssl" in query and "sslmode" not in query:
+        query["sslmode"] = query.pop("ssl")
+    # Parametro de otros drivers que libpq rechaza.
+    query.pop("pgbouncer", None)
+    host = (parts.hostname or "").lower()
+    if host.endswith(".supabase.co") or host.endswith(".supabase.com"):
+        query.setdefault("sslmode", "require")
+    return urlunsplit(
+        ("postgresql+psycopg", parts.netloc, parts.path, urlencode(query), parts.fragment)
+    )
 
 
 class Settings(BaseSettings):
@@ -40,6 +58,10 @@ class Settings(BaseSettings):
     supabase_storage_bucket: str = "properties"
 
     staff_emails: str = ""
+    # Cuenta institucional que publica en nombre de duenos que no se registran.
+    # Solo esta cuenta puede escribir el nombre del dueno real y su email nunca
+    # se muestra en las publicaciones.
+    institutional_email: str = "alesioandresv@gmail.com"
     frontend_url: str = "http://localhost:5173"
 
     smtp_host: str = ""
@@ -78,24 +100,35 @@ class Settings(BaseSettings):
         return [email.strip().lower() for email in self.staff_emails.split(",") if email.strip()]
 
     @property
+    def institutional_email_normalized(self) -> str:
+        return self.institutional_email.strip().lower()
+
+    @property
     def database_url_resolved(self) -> str:
-        """SQLite relativo -> absoluto respecto de backend/; Postgres pasa igual."""
-        url = self.database_url
+        """SQLite relativo -> absoluto respecto de backend/; Postgres -> psycopg."""
+        url = self.database_url.strip()
         if url.startswith("sqlite:///"):
             relative = url.removeprefix("sqlite:///")
             if not Path(relative).is_absolute():
                 return f"sqlite:///{(BACKEND_DIR / relative).as_posix()}"
             return url
-        if url.startswith("postgresql://"):
-            # Supabase/Railway exponen 'postgresql://...' pero SQLAlchemy necesita
-            # el driver psycopg explícito.
-            normalized = url.replace("postgresql://", "postgresql+psycopg://", 1)
-            host = url.split("@")[-1].split(":")[0]
+        if url.startswith(("postgres://", "postgresql://", "postgresql+")):
+            scheme = url.split("://", 1)[0]
+            if scheme not in ("postgresql", "postgresql+psycopg"):
+                logger.warning(
+                    "DATABASE_URL usaba el driver '%s'; se normalizo a psycopg. "
+                    "En Render conviene usar postgresql://... o postgresql+psycopg://...",
+                    scheme,
+                )
+            normalized = _normalize_postgres_url(url)
+            host = (urlsplit(normalized).hostname or "").lower()
             if host.startswith("db.") and host.endswith(".supabase.co"):
                 logger.warning(
                     "DATABASE_URL apunta al host DIRECTO de Supabase (%s), que es IPv6-only "
-                    "y NO es alcanzable desde Render. Usá el session pooler "
-                    "(aws-0-<region>.pooler.supabase.com).", host)
+                    "y NO es alcanzable desde Render. Usa el session pooler "
+                    "(aws-0-<region>.pooler.supabase.com).",
+                    host,
+                )
             return normalized
         return url
 

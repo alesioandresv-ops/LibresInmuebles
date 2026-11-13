@@ -42,6 +42,10 @@ class PropertyService:
         if prop.owner_id != user.id:
             raise ForbiddenError("No tenés permisos sobre esta propiedad.")
 
+    @staticmethod
+    def _can_set_owner_name(user: User) -> bool:
+        return user.email.strip().lower() == get_settings().institutional_email_normalized
+
     def _available_credit(self, user_id: int) -> Payment | None:
         """Crédito de publicación aprobado y todavía sin asignar a una propiedad."""
         return self.db.execute(
@@ -83,6 +87,8 @@ class PropertyService:
         # Monetización: publicar consume un crédito de publicación con pago APROBADO.
         # Si no hay crédito aprobado disponible, la publicación se rechaza (402).
         payload = data.model_dump()
+        if not self._can_set_owner_name(user):
+            payload["owner_name"] = None
         prop = self.repo.create(owner_id=user.id, payload=payload)
         if get_settings().publication_review_required:
             prop.review_status = PublicationReviewStatus.PENDING
@@ -98,6 +104,8 @@ class PropertyService:
         prop = self._get_or_404(property_id)
         self._ensure_owner(user, prop)
         payload = data.model_dump(exclude_unset=True)
+        if not self._can_set_owner_name(user):
+            payload.pop("owner_name", None)
         if not payload:
             raise BadRequestError("No se enviaron campos para actualizar.")
         # Si el owner corrige una publicación rechazada, vuelve a la cola de revisión

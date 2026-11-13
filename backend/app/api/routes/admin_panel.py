@@ -65,7 +65,7 @@ def _admin_out(prop: Property) -> PropertyAdminOut:
         bathrooms=prop.bathrooms,
         surface_m2=prop.surface_m2,
         owner_id=prop.owner_id,
-        owner_name=f"{prop.owner.first_name} {prop.owner.last_name}",
+        owner_name=prop.owner_name or f"{prop.owner.first_name} {prop.owner.last_name}",
         owner_email=prop.owner.email,
         primary_image_url=primary.url if primary else None,
         created_at=prop.created_at,

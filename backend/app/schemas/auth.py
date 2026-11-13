@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 from app.models.enums import UserRole
 from app.schemas.fields import NameStr, NormalizedEmailStr, PhoneStr
@@ -20,6 +20,14 @@ class UserOut(BaseModel):
     is_active: bool
     is_staff: bool = False
     created_at: datetime
+
+    @computed_field
+    @property
+    def can_publish_for_others(self) -> bool:
+        """True solo para la cuenta institucional que publica por terceros."""
+        from app.core.config import get_settings
+
+        return self.email.strip().lower() == get_settings().institutional_email_normalized
 
 
 class UserRegister(BaseModel):

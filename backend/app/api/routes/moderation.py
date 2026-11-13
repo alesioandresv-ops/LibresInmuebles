@@ -23,7 +23,8 @@ def _admin_out(report: Report) -> ReportAdminOut:
         property_title=report.property.title,
         property_neighborhood=report.property.neighborhood,
         property_owner_id=report.property.owner_id,
-        property_owner_name=f"{report.property.owner.first_name} {report.property.owner.last_name}",
+        property_owner_name=report.property.owner_name
+        or f"{report.property.owner.first_name} {report.property.owner.last_name}",
         reporter_name=f"{report.reporter.first_name} {report.reporter.last_name}",
         reporter_email=report.reporter.email,
     )

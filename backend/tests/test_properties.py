@@ -465,3 +465,50 @@ def test_bathrooms_and_bedrooms_zero_include_null(db_session):
     by_bathrooms, _ = repo.search(PropertySearchParams(bathrooms=0))
     assert [p.id for p in by_bedrooms] == [prop.id]
     assert [p.id for p in by_bathrooms] == [prop.id]
+
+
+def test_owner_name_solo_para_cuenta_institucional(client, monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "institutional_email", "institucional@example.com")
+
+    institutional = {**OWNER, "email": "institucional@example.com"}
+    token = register(client[0], institutional)
+    prop = create_prop(client[0], token, owner_name="Maria Gomez")
+    assert prop["owner_name"] == "Maria Gomez"
+
+    # Un dueno comun no puede imponer el nombre de un tercero.
+    normal_token = register(client[0], OWNER)
+    normal = create_prop(client[0], normal_token, owner_name="Nombre inventado")
+    assert normal["owner_name"] is None
+
+
+def test_email_institucional_no_se_expone_en_la_ficha(client, monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "institutional_email", "institucional@example.com")
+
+    token = register(client[0], {**OWNER, "email": "institucional@example.com"})
+    prop = create_prop(client[0], token, owner_name="Maria Gomez")
+    seeker = register(client[0], SEEKER)
+
+    resp = client[0].get(f"/properties/{prop['id']}", headers=auth(seeker))
+    assert resp.status_code == 200
+    assert resp.json()["contact"]["email"] is None
+
+    # Un dueno comun si expone su email a usuarios registrados.
+    normal_token = register(client[0], OWNER)
+    normal = create_prop(client[0], normal_token)
+    resp2 = client[0].get(f"/properties/{normal['id']}", headers=auth(seeker))
+    assert resp2.json()["contact"]["email"] == OWNER["email"]
+
+
+def test_me_marca_cuenta_institucional(client, monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "institutional_email", "institucional@example.com")
+
+    token = register(client[0], {**OWNER, "email": "institucional@example.com"})
+    me = client[0].get("/auth/me", headers=auth(token)).json()
+    assert me["can_publish_for_others"] is True
+
+    other = register(client[0], OWNER)
+    me2 = client[0].get("/auth/me", headers=auth(other)).json()
+    assert me2["can_publish_for_others"] is False

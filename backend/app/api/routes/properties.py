@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_optional_current_user
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.exceptions import ResourceNotFoundError
 from app.models import Property, User
@@ -80,9 +81,14 @@ def _to_detailed(item: Property, current: User | None, include_contact: bool) ->
         updated_at=item.updated_at,
     )
     if include_contact and current is not None:
+        settings = get_settings()
+        institutional = item.owner.email.strip().lower() == settings.institutional_email_normalized
         data.contact = PropertyContactOut(
-            email=item.owner.email,
-            phone=item.owner.phone,
+            # La cuenta institucional publica en nombre de terceros: sus datos
+            # personales (email/telefono) nunca se exponen; el contacto va por
+            # el WhatsApp cargado en la publicacion o por el formulario.
+            email=None if institutional else item.owner.email,
+            phone=None if institutional else item.owner.phone,
             whatsapp=item.contact_whatsapp,
             allow_whatsapp=item.allow_whatsapp,
         )

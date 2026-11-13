@@ -4,6 +4,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 const createProperty = vi.fn();
 const uploadImage = vi.fn();
 const navigate = vi.fn();
+const authState = vi.hoisted(() => ({ user: null }));
+
+vi.mock("../context/AuthContext.jsx", () => ({
+  useAuth: () => authState,
+}));
 
 vi.mock("../api/properties.js", () => ({
   createProperty: (...a) => createProperty(...a),
@@ -48,6 +53,7 @@ beforeEach(() => {
   createProperty.mockReset();
   uploadImage.mockReset();
   navigate.mockReset();
+  authState.user = null;
   globalThis.URL.createObjectURL = vi.fn(() => "blob:mock");
   globalThis.URL.revokeObjectURL = vi.fn();
 });
@@ -108,5 +114,23 @@ describe("Publish", () => {
     });
     expect(screen.getByText(/Se omitieron 1 archivo/)).toBeInTheDocument();
     expect(screen.getByText(/0 agregadas/)).toBeInTheDocument();
+  });
+
+  it("oculta el nombre del dueño a las cuentas que no son institucionales", () => {
+    authState.user = { can_publish_for_others: false };
+    render(<Publish />);
+    fillWizard();
+    fireEvent.click(screen.getByText("Continuar →")); // Fotos -> Servicios
+
+    expect(screen.queryByLabelText(/Nombre del dueño/)).not.toBeInTheDocument();
+  });
+
+  it("muestra el nombre del dueño a la cuenta institucional", () => {
+    authState.user = { can_publish_for_others: true };
+    render(<Publish />);
+    fillWizard();
+    fireEvent.click(screen.getByText("Continuar →")); // Fotos -> Servicios
+
+    expect(screen.getByLabelText(/Nombre del dueño/)).toBeInTheDocument();
   });
 });

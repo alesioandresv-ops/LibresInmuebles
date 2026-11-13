@@ -4,6 +4,7 @@ import { createProperty, uploadImage } from "../api/properties.js";
 import { Alert } from "../components/Feedback.jsx";
 import NeighborhoodPicker from "../components/NeighborhoodPicker.jsx";
 import { OPERATION_OPTIONS, SERVICES, TYPE_OPTIONS } from "../constants.js";
+import { useAuth } from "../context/AuthContext.jsx";
 import usePageTitle from "../hooks/usePageTitle.js";
 
 const STEPS = [
@@ -50,6 +51,8 @@ const labelCls = "block text-sm font-medium text-gray-700 mb-1";
 export default function Publish() {
   usePageTitle("Publicar un inmueble");
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const canSetOwnerName = user?.can_publish_for_others === true;
   const [step, setStep] = useState(0);
   const [form, setForm] = useState(initialForm);
   const [photos, setPhotos] = useState([]);
@@ -505,18 +508,20 @@ export default function Publish() {
               </div>
             </div>
             <div className="grid sm:grid-cols-2 gap-4">
-              <div>
-                <label className={labelCls} htmlFor="owner_name">
-                  Nombre del dueño (opcional)
-                </label>
-                <input
-                  id="owner_name"
-                  className={inputCls}
-                  placeholder="Si publicás en nombre de un tercero"
-                  value={form.owner_name}
-                  onChange={set("owner_name")}
-                />
-              </div>
+              {canSetOwnerName && (
+                <div>
+                  <label className={labelCls} htmlFor="owner_name">
+                    Nombre del dueño (opcional)
+                  </label>
+                  <input
+                    id="owner_name"
+                    className={inputCls}
+                    placeholder="Si publicás en nombre de un tercero"
+                    value={form.owner_name}
+                    onChange={set("owner_name")}
+                  />
+                </div>
+              )}
               <div>
                 <label className={labelCls} htmlFor="contact_whatsapp">
                   WhatsApp de contacto (opcional)

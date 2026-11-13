@@ -215,14 +215,14 @@ Pendientes identificados (ideas para lo que falta):
 - WhatsApp de contacto de LibreInmuebles (+54 9 377 468-309 â†’ `wa.me/5493772468309`) agregado junto al email, con icono propio. Facebook/X siguen como placeholder sin URL.
 - Verificado: `npm test` (43 passed) y `npm run build` OK.
 
-## 2026-11-07 · Estados vendida / alquilada con banda diagonal
+## 2026-11-07 ï¿½ Estados vendida / alquilada con banda diagonal
 
-Pedido: que la publicación **no desaparezca** cuando se concreta la operación, y que muestre una banda cruzada (sup. izquierda) con VENDIDA o ALQUILADA según la operación, para señalizar al público que sí se concretan ventas/alquileres.
+Pedido: que la publicaciï¿½n **no desaparezca** cuando se concreta la operaciï¿½n, y que muestre una banda cruzada (sup. izquierda) con VENDIDA o ALQUILADA segï¿½n la operaciï¿½n, para seï¿½alizar al pï¿½blico que sï¿½ se concretan ventas/alquileres.
 
-- **Backend**: PropertyStatus suma SOLD='vendida' y RENTED='alquilada' (enums.py). Migración 6c2a8d4e1b7 que hace ALTER TYPE property_status ADD VALUE IF NOT EXISTS en Postgres (con commit tras cada valor) y no-op en SQLite. communication_service.create_inquiry ahora bloquea consultas sobre finalizada/vendida/alquilada con mensaje genérico. El feed sigue excluyendo solo inalizada: vendida/alquilada quedan visibles con banda. El dueño elige el estado vía el selector de Mis publicaciones (o staff desde moderación).
-- **Frontend**: STATUS_LABELS con los 5 estados; MyProperties suma las 2 opciones al selector + badges rojo/azul; PropertyCard y PropertyDetail muestran banda diagonal -45° (roja VENDIDA / azul ALQUILADA) sobre la foto, que reemplaza al badge pequeño; test de catálogo actualizado.
-- **Verificación**: 54 tests backend de los archivos afectados verdes, 43 frontend verdes, 
-pm run build OK, lembic upgrade head aplicado en dev local (SQLite). Pendiente: push a main ? Render ejecuta la migración contra Supabase (ALTER TYPE no destructivo).
+- **Backend**: PropertyStatus suma SOLD='vendida' y RENTED='alquilada' (enums.py). Migraciï¿½n 6c2a8d4e1b7 que hace ALTER TYPE property_status ADD VALUE IF NOT EXISTS en Postgres (con commit tras cada valor) y no-op en SQLite. communication_service.create_inquiry ahora bloquea consultas sobre finalizada/vendida/alquilada con mensaje genï¿½rico. El feed sigue excluyendo solo inalizada: vendida/alquilada quedan visibles con banda. El dueï¿½o elige el estado vï¿½a el selector de Mis publicaciones (o staff desde moderaciï¿½n).
+- **Frontend**: STATUS_LABELS con los 5 estados; MyProperties suma las 2 opciones al selector + badges rojo/azul; PropertyCard y PropertyDetail muestran banda diagonal -45ï¿½ (roja VENDIDA / azul ALQUILADA) sobre la foto, que reemplaza al badge pequeï¿½o; test de catï¿½logo actualizado.
+- **Verificaciï¿½n**: 54 tests backend de los archivos afectados verdes, 43 frontend verdes, 
+pm run build OK, lembic upgrade head aplicado en dev local (SQLite). Pendiente: push a main ? Render ejecuta la migraciï¿½n contra Supabase (ALTER TYPE no destructivo).
 
 ## 2026-11-12 â€” Panel admin: cambio de estado de propiedades
 
@@ -253,3 +253,13 @@ pm run build OK, lembic upgrade head aplicado en dev local (SQLite). Pendiente:
 - Cuenta institucional: script `app.scripts.rename_publisher_account` renombra el perfil de `alesioandresv@gmail.com` a "Libre Inmuebles" sin tocar email/rol de admin. Pendiente de correr en producciÃ³n tras el deploy:
   `python -m app.scripts.rename_publisher_account "Libre Inmuebles"`
 - Verificado: 121 tests backend (por mÃ³dulos, la suite completa excede el timeout del terminal), 46 tests frontend, `vite build` OK.
+
+## 2026-11-13 â€” Deploy caÃ­do por driver asyncpg + alcance de la cuenta institucional
+
+- **Causa del deploy fallido**: el log de Render mostraba `sqlalchemy.dialects.postgresql.asyncpg ... SSL/TLS required`. La `DATABASE_URL` de producciÃ³n estaba usando el driver `asyncpg` (no es el que instala `requirements.txt`, que trae `psycopg`). `config.py` ahora normaliza cualquier esquema Postgres (`postgres://`, `postgresql://`, `postgresql+asyncpg://`, `postgresql+psycopg2://`) a `postgresql+psycopg://`, traduce `ssl=require` a `sslmode=require` y agrega TLS automÃ¡ticamente para hosts de Supabase. AsÃ­ el arranque (`alembic upgrade head`) ya no depende de cÃ³mo se copiÃ³ la cadena desde el panel de Supabase.
+- **Renombre automÃ¡tico del perfil**: migraciÃ³n `b3c4d5e6f7a8_rename_institutional_account` hace `UPDATE users SET first_name='Libre', last_name='Inmuebles' WHERE lower(email)=<institutional_email>`. Corre sola en el deploy; no toca el email de login ni el rol de admin. El script `rename_publisher_account` queda como alternativa manual.
+- **Alcance solo para `alesioandresv@gmail.com`**: nuevo setting `INSTITUTIONAL_EMAIL` (default `alesioandresv@gmail.com`). El campo "Nombre del dueÃ±o" del formulario de Publicar/Editar solo se muestra a esa cuenta (`can_publish_for_others` en `/auth/me`); el backend ignora `owner_name` si lo manda cualquier otra cuenta.
+- **Privacidad**: en las publicaciones de la cuenta institucional el backend devuelve `contact.email` y `contact.phone` en `null` (nunca se muestran el Gmail ni el telÃ©fono del perfil). El contacto queda por el WhatsApp cargado en cada publicaciÃ³n y por el formulario de consulta. La ficha pÃºblica muestra `owner_name` si existe y, si no, el nombre del perfil (que para esa cuenta es "Libre Inmuebles").
+- **Bug corregido**: en `PropertyDetail.jsx` se usaba `displayedOwnerName` antes de declararlo (TDZ), lo que rompÃ­a la ficha de cualquier propiedad. Ahora se declara antes del mensaje de WhatsApp.
+- **Admin**: las tablas de publicaciones y reportes muestran el nombre real del dueÃ±o (`owner_name`) cuando estÃ¡ cargado, manteniendo el email de la cuenta para identificar quiÃ©n publicÃ³.
+- **Verificado**: 127 tests backend completos, 48 tests frontend, `vite build` OK, `alembic upgrade head` local hasta `b3c4d5e6f7a8`.

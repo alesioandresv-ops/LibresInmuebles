@@ -120,13 +120,13 @@ export default function PropertyDetail() {
   const activeImage = images[activeIndex]?.url ?? null;
   const activeServices = SERVICES.filter((s) => property[s.key]);
   const contact = property.contact;
+  const displayedOwnerName = property.owner_name || `${property.owner.first_name} ${property.owner.last_name}`;
   const whatsappHref = whatsappUrl(
     contact?.whatsapp,
     `Hola ${displayedOwnerName}, me interesa tu ${TYPE_LABELS[property.property_type] ?? property.property_type} en ${property.neighborhood} (${OPERATION_LABELS[property.operation_type] ?? property.operation_type}, ${formatPrice(property.currency, property.price)}). ¿Sigue disponible?`
   );
   const hasCoords = property.latitude != null && property.longitude != null;
   const isOwnerOfThis = isAuthenticated && property.owner_id === user?.id;
-  const displayedOwnerName = property.owner_name || `${property.owner.first_name} ${property.owner.last_name}`;
 
   async function handleSendInquiry(e) {
     e.preventDefault();
@@ -340,19 +340,21 @@ export default function PropertyDetail() {
                 <div className="text-sm space-y-1 text-gray-700 border-t pt-4">
                   <p className="font-semibold text-gray-900">Contacto directo con el dueño</p>
                   <p>{displayedOwnerName}</p>
-                  {!property.owner_name && <p>{contact?.email}</p>}
-                  {property.owner_name && (
+                  {contact?.email && <p>{contact.email}</p>}
+                  {contact?.phone && <p>Tel: {contact.phone}</p>}
+                  {!contact?.email && !contact?.phone && (
+                    <p className="text-gray-500">Sin datos de contacto adicionales.</p>
+                  )}
+                  {!contact?.email && (
                     <p className="text-xs text-gray-500">
                       Escribí tu consulta con el formulario: se envía al dueño a través de la plataforma.
                     </p>
                   )}
-                  {contact?.phone && <p>Tel: {contact.phone}</p>}
-                  {!contact && <p className="text-gray-500">Sin datos de contacto adicionales.</p>}
                 </div>
 
-                {!property.owner_name && (
+                {contact?.email && (
                   <a
-                    href={`mailto:${contact?.email}`}
+                    href={`mailto:${contact.email}`}
                     className="block text-center w-full bg-brand-600 hover:bg-brand-700 text-white font-medium py-2.5 px-4 rounded-md"
                   >
                     Enviar consulta por email

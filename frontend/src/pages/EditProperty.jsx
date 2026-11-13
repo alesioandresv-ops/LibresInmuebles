@@ -11,6 +11,7 @@ import { Alert, Spinner } from "../components/Feedback.jsx";
 import NeighborhoodPicker from "../components/NeighborhoodPicker.jsx";
 import { assetUrl } from "../api/client.js";
 import { OPERATION_OPTIONS, SERVICES, TYPE_OPTIONS } from "../constants.js";
+import { useAuth } from "../context/AuthContext.jsx";
 import usePageTitle from "../hooks/usePageTitle.js";
 
 const MAX_PHOTO_MB = 8;
@@ -49,6 +50,8 @@ export default function EditProperty() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
+  const canSetOwnerName = user?.can_publish_for_others === true;
   usePageTitle("Editar publicación");
 
   const [form, setForm] = useState(emptyForm);
@@ -388,10 +391,12 @@ export default function EditProperty() {
         </div>
 
         <div className="grid sm:grid-cols-2 gap-4">
-          <div>
-            <label className={labelCls}>Nombre del dueño (opcional)</label>
-            <input className={inputCls} placeholder="Si publicás en nombre de un tercero" value={form.owner_name} onChange={set("owner_name")} />
-          </div>
+          {canSetOwnerName && (
+            <div>
+              <label className={labelCls}>Nombre del dueño (opcional)</label>
+              <input className={inputCls} placeholder="Si publicás en nombre de un tercero" value={form.owner_name} onChange={set("owner_name")} />
+            </div>
+          )}
           <div>
             <label className={labelCls}>WhatsApp de contacto (opcional)</label>
             <input className={inputCls} placeholder="5493457000000" value={form.contact_whatsapp} onChange={set("contact_whatsapp")} />
