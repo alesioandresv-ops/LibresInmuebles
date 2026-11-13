@@ -76,7 +76,19 @@ def create_app() -> FastAPI:
             app.mount("/admin/assets", StaticFiles(directory=assets_dir), name="admin-assets")
         @app.get("/admin/{full_path:path}")
         def serve_admin(full_path: str):
-            return FileResponse(os.path.join(ADMIN_DIR, "index.html"))
+            # Assets inexistentes -> 404 (no index.html, evita el error de MIME
+            # del módulo JS cuando el browser cachea un index.html viejo).
+            candidate = os.path.normpath(os.path.join(ADMIN_DIR, full_path))
+            if (
+                full_path
+                and candidate.startswith(os.path.abspath(ADMIN_DIR))
+                and os.path.isfile(candidate)
+            ):
+                return FileResponse(candidate)
+            return FileResponse(
+                os.path.join(ADMIN_DIR, "index.html"),
+                headers={"Cache-Control": "no-cache"},
+            )
 
     return app
 
