@@ -67,7 +67,13 @@ class PropertyRepository:
         if p.status:
             stmt = stmt.where(Property.status == p.status)
         elif p.status is None:
-            stmt = stmt.where(Property.status != PropertyStatus.FINISHED)
+            # Sin filtro explicito: el listado publico solo muestra publicaciones
+            # vigentes. Vendidas/alquiladas se exhiben solo en el carrusel
+            # "Recientemente alquiladas" (que pide su status explicitamente)
+            # y "finalizada" no se publica.
+            stmt = stmt.where(
+                Property.status.notin_((PropertyStatus.FINISHED, PropertyStatus.SOLD, PropertyStatus.RENTED))
+            )
         if p.price_min is not None:
             stmt = stmt.where(Property.price >= p.price_min)
         if p.price_max is not None:

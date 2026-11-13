@@ -207,6 +207,33 @@ def test_change_status_and_feed_excludes_finalizada(client, owner_token):
     assert resp.json()["total_pages"] == 0
 
 
+def test_feed_excludes_alquilada_y_vendida_del_listado_publico(client, owner_token):
+    c = client[0]
+    alquilada = create_prop(c, owner_token, title="Casa alquilada")
+    vendida = create_prop(c, owner_token, title="Casa vendida")
+    create_prop(c, owner_token, title="Casa vigente")
+
+    for prop, status in ((alquilada, "alquilada"), (vendida, "vendida")):
+        resp = c.patch(
+            f"/properties/{prop['id']}/status",
+            json={"status": status},
+            headers=auth(owner_token),
+        )
+        assert resp.status_code == 200, resp.text
+
+    # Sin filtro: solo la vigente aparece en el listado publico.
+    resp = c.get("/properties")
+    titles = [p["title"] for p in resp.json()["items"]]
+    assert resp.json()["total"] == 1
+    assert titles == ["Casa vigente"]
+
+    # Con filtro explicito (el carrusel) siguen consultables.
+    resp = c.get("/properties", params={"status": "alquilada"})
+    assert [p["title"] for p in resp.json()["items"]] == ["Casa alquilada"]
+    resp = c.get("/properties", params={"status": "vendida"})
+    assert [p["title"] for p in resp.json()["items"]] == ["Casa vendida"]
+
+
 def test_filters_combined_and_pagination(client, owner_token):
     create_prop(client[0], owner_token, title="Casa centro", neighborhood="Centro", operation_type="venta",
                 price=100000, has_gas=True)

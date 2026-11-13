@@ -238,3 +238,8 @@ pm run build OK, lembic upgrade head aplicado en dev local (SQLite). Pendiente:
 - **Implementación**: solo frontend (`RentedCarousel.jsx`), alimentado por la búsqueda pública existente `GET /properties?status=alquilada&limit=8&sort=newest`. Sin cambios de backend. Se oculta si hay <2 alquiladas y falla silenciosamente si la API no responde.
 - **Tests**: 3 nuevos en `RentedCarousel.test.jsx` (oculto con <2, visible con 2+, falla silenciosa). Suite frontend 46/46, build OK.
 - **Nota**: hoy solo hay 1 alquilada en prod (casa Ombucito); el carrusel aparece automáticamente al llegar a 2.
+## 2026-11-13 · Alquiladas/vendidas fuera del listado público (solo carrusel)
+- **Pedido del usuario**: las publicaciones alquiladas/vendidas deben aparecer únicamente en el carrusel "Recientemente alquiladas", no mezcladas con las vigentes en el listado de la home.
+- **Backend**: `PropertyRepository._list` sin filtro de status explícito ahora excluye `finalizada`, `vendida` y `alquilada` (`NOT IN`). Con `status` explícito (como el que pide el carrusel) siguen consultables. Sin migraciones.
+- **Tests**: nuevo `test_feed_excludes_alquilada_y_vendida_del_listado_publico` en `test_properties.py` (vigente visible; alquilada/vendida fuera del feed pero alcanzables por filtro). 22/22 properties + 27/27 comms/moderación verdes.
+- **Nota frontend**: el carrusel ya pedía `status=alquilada` explícito, por lo que no requirió cambios.
