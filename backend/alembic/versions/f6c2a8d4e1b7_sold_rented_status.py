@@ -6,9 +6,15 @@ Create Date: 2026-11-07
 
 Agrega los valores `vendida` y `alquilada` al enum `property_status`.
 En Postgres se extiende el tipo nativo con ALTER TYPE ... ADD VALUE
-(los nuevos valores no pueden usarse en la misma transacción, por eso
-se commitea explícitamente). En SQLite la columna es VARCHAR y no
-requiere cambios.
+(desde Postgres 12 se permite dentro de una transacción; los valores
+nuevos no se usan en esta migración). En SQLite la columna es VARCHAR y
+no requiere cambios.
+
+OJO: no llamar `bind.commit()` acá. Hacerlo rompía el contexto
+transaccional de Alembic: el ALTER TYPE quedaba confirmado pero la fila
+de `alembic_version` no, así que cada arranque reintentaba esta misma
+migración y las posteriores se perdían al cerrarse la conexión. Fue la
+causa de que `properties.owner_name` nunca existiera en producción.
 """
 from typing import Sequence, Union
 
@@ -27,11 +33,22 @@ NEW_VALUES = ("vendida", "alquilada")
 
 def upgrade() -> None:
     bind = op.get_bind()
-    if bind.dialect.name == "postgresql":
-        for value in NEW_VALUES:
+    if bind.dialect.name != "postgresql":
+        # SQLite y otros dialectos guardan el enum como VARCHAR: nada que hacer.
+        return
+    existing = {
+        row[0]
+        for row in bind.execute(
+            sa.text(
+                "SELECT e.enumlabel FROM pg_enum e "
+                "JOIN pg_type t ON t.oid = e.enumtypid "
+                "WHERE t.typname = 'property_status'"
+            )
+        )
+    }
+    for value in NEW_VALUES:
+        if value not in existing:
             op.execute(f"ALTER TYPE property_status ADD VALUE IF NOT EXISTS '{value}'")
-            bind.commit()
-    # SQLite y otros dialectos guardan el enum como VARCHAR: nada que hacer.
 
 
 def downgrade() -> None:
