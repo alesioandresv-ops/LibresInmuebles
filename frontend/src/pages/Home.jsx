@@ -7,6 +7,7 @@ import CategoryGrid from "../components/CategoryGrid.jsx";
 import CtaOwner from "../components/CtaOwner.jsx";
 import Hero from "../components/Hero.jsx";
 import PropertyCard from "../components/PropertyCard.jsx";
+import RentedCarousel from "../components/RentedCarousel.jsx";
 import { DEFAULT_FILTERS } from "../constants.js";
 import usePageTitle from "../hooks/usePageTitle.js";
 
@@ -167,6 +168,8 @@ export default function Home() {
           </>
         )}
       </section>
+
+      <RentedCarousel />
 
       <CategoryGrid onSelectType={handleSelectType} />
       <CtaOwner />
