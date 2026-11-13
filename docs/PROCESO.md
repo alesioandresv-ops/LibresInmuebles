@@ -231,3 +231,10 @@ pm run build OK, lembic upgrade head aplicado en dev local (SQLite). Pendiente:
 - **Panel**: selector "Estado" por fila en Publicaciones + badge del estado actual (`PROPERTY_STATUS_LABELS` en `constants.js`).
 - **Tests**: 2 nuevos en `tests/test_admin.py` (staff OK, no-staff 401/403). Suite admin 18/18.
 - **Pendiente**: carrusel "Recientemente alquiladas" en la home cuando haya 3+ alquiladas (hoy: 1).
+
+## 2026-11-13 — Carrusel "Recientemente alquiladas" en la home
+
+- **Objetivo**: prueba social — mostrar publicaciones concretadas (status `alquilada`) en un carrusel horizontal con scroll snap + flechas, ubicado entre el listado de resultados y la grilla de categorías.
+- **Implementación**: solo frontend (`RentedCarousel.jsx`), alimentado por la búsqueda pública existente `GET /properties?status=alquilada&limit=8&sort=newest`. Sin cambios de backend. Se oculta si hay <2 alquiladas y falla silenciosamente si la API no responde.
+- **Tests**: 3 nuevos en `RentedCarousel.test.jsx` (oculto con <2, visible con 2+, falla silenciosa). Suite frontend 46/46, build OK.
+- **Nota**: hoy solo hay 1 alquilada en prod (casa Ombucito); el carrusel aparece automáticamente al llegar a 2.
