@@ -239,7 +239,7 @@ Notas operativas:
 - **Conectividad a Postgres**: usar siempre el *session pooler* (IPv4). El host directo `db.<ref>.supabase.co` es IPv6-only e inalcanzable desde Render; `config.py` lo detecta y lo advierte en el log.
 - **Cold start**: el plan free de Render pone la instancia en reposo tras ~15 min sin tráfico; la primera solicitud tarda 40-60 s. Un monitor de UptimeRobot sobre `GET /health` (cada 5 min) la mantiene activa.
 - **Moderadores**: otorgar rol de staff con `python -m app.scripts.make_staff <email>` (o declarando `STAFF_EMAILS`).
-- **Correo transaccional**: SMTP cargado en Render → Environment (Brevo). Con `SMTP_HOST` vacío los correos solo se loguean (`[EMAIL DEV]`); las credenciales nunca se versionan.
+- **Correo transaccional**: en producción se usa la API HTTPS de Brevo (`BREVO_API_KEY` en Render → Environment), porque Render Free bloquea los puertos SMTP salientes. Con `SMTP_HOST` vacío (y sin API key) los correos solo se loguean (`[EMAIL DEV]`); las credenciales nunca se versionan.
 
 ---
 

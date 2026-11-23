@@ -121,7 +121,7 @@ Inmueble/
 
 - **Política vigente**: publicar es **gratis** para dueños directos (hasta 3 inmuebles vigentes). Teléfono obligatorio, números de inmobiliarias bloqueados, declaración sí/no de título o autorización **sin documentos** y rechazo de duplicados por título, WhatsApp y hash SHA-256 de fotos. El **destacado** es el único pago vigente.
 - **Pagos históricos**: el usuario confirmó que ya se reembolsaron y que los registros `Payment(kind=publicacion)` se conservan **solo como registro histórico**, sin créditos. La revisión de publicaciones ya no devuelve créditos ni modifica pagos.
-- **SMTP**: credenciales cargadas en Render → Environment (Brevo) junto con `FRONTEND_URL`. `render.yaml` no define SMTP: Render preserva las variables manuales y no se versionan secretos.
+- **Correo**: inicialmente se intentó por SMTP, pero Render Free bloquea los puertos `25/465/587`. El envío en producción pasó a la **API HTTPS de Brevo** (`BREVO_API_KEY` en Render → Environment, junto con `FRONTEND_URL`); el fallback SMTP queda solo para desarrollo local. `render.yaml` no define secretos: Render preserva las variables manuales.
 - **Migraciones**: `c4d5e6f7a8b9` y `d5e6f7a8b9c0`, una sola cabeza (`d5e6f7a8b9c0`). El `push` a `main` las aplica en producción.
 - **Textos legales y documentación**: `/terminos` y `/privacidad` actualizados a la nueva política (revisión de abogado aún recomendable); alineados `README.md`, `AGENTS.md`, `docs/ER.md`, `docs/manual-usuario.md`, `docs/PROCESO.md`, `sitemap.xml` y las plantillas `.env`.
 - **Verificación**: **137 tests backend** y **53 tests frontend** en verde, `npm run build` OK, build del panel admin OK y `alembic heads` con una sola cabeza.

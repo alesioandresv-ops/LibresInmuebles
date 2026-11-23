@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     institutional_email: str = "alesioandresv@gmail.com"
     frontend_url: str = "http://localhost:5173"
 
+    # Brevo HTTP API: funciona en Render Free (los puertos SMTP están bloqueados).
+    # Si no se configura, se mantiene el fallback SMTP para desarrollo local.
+    brevo_api_key: str = ""
+
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""

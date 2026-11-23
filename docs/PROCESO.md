@@ -328,3 +328,11 @@ Pedido: que la publicación **no desaparezca** cuando se concreta la operación,
 - **Causa**: la migración usaba `1` para columnas `Boolean`. SQLite lo tolera (por eso pasó en local), pero PostgreSQL exige `TRUE`/`FALSE`.
 - **Fix**: se reemplazaron los literales por `TRUE` en ambos lados del `WHERE`; `alembic upgrade head` sobre una BD SQLite temporal recorrió las 10 revisiones sin errores.
 - **Estado en producción**: la transacción de Alembic se revertió, por lo que la versión sigue en `b3c4d5e6f7a8` y el nuevo `push` reintenta la migración corregida. El health check seguía respondiendo 200 con la instancia anterior mientras tanto.
+
+## 2026-11-23 — Correo transaccional: de SMTP a la API HTTPS de Brevo
+
+- **Diagnóstico**: el reset de contraseña no llegaba. Los logs pasaron por tres estados, cada uno con una causa distinta: `[EMAIL DEV]` (variables no cargadas en Render), `socket.gaierror` (el host copiado de la plantilla era `smtp.brevo.com`, inexistente; el correcto es `smtp-relay.brevo.com`) y finalmente `TimeoutError` al conectar a `smtp-relay.brevo.com:587`.
+- **Causa raíz**: Render bloquea el tráfico saliente SMTP en los planes gratis (puertos `25`, `465` y `587`, changelog del 16/09/2025). No hay combinación de host, puerto o clave que funcione en Render Free; hacía falta un plan pago o usar HTTPS.
+- **Solución**: `email_service.py` ahora envía por `POST https://api.brevo.com/v3/smtp/email` cuando está definida `BREVO_API_KEY`. El fallback SMTP queda solo para desarrollo local y `[EMAIL DEV]` para cuando no hay ningún proveedor configurado. `SMTP_FROM` se parsea como `Nombre <email>` y debe ser un remitente verificado en Brevo.
+- **Pendiente operativo**: generar una **API key** de Brevo (distinta de la clave SMTP `xsmtpsib-…`), cargarla como `BREVO_API_KEY` en Render → Environment y hacer *Save and deploy*. Después verificamos el reset en producción; en logs debe aparecer `Email enviado a … [Brevo API]`.
+- **Documentación**: `AGENTS.md`, `README.md`, `.env.example` y `.env.example.prod` actualizados para no repetir el host equivocado ni sugerir SMTP en Render Free.
