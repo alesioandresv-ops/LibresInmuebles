@@ -321,3 +321,10 @@ Pedido: que la publicación **no desaparezca** cuando se concreta la operación,
 - **Textos legales**: `/terminos` y `/privacidad` actualizados (teléfono obligatorio, declaración sin documentos, publicación gratis, destacado opcional, límite de 3, duplicados, hash SHA-256 de fotos y Brevo como encargado del correo). Sigue recomendable la revisión de un abogado antes de escalar.
 - **Auditoría documental**: `plan.md` (sección 8), `AGENTS.md`, `README.md`, `docs/ER.md` (se suman `Payment` e `InquiryReply` y se actualiza la carga de relaciones) y las plantillas `.env` quedaron alineadas con el código. Se conservan las entradas históricas de esta bitácora; solo se limpió la lista "Pendientes".
 - **Verificación**: **137 tests backend**, **53 tests frontend**, `npm run build` OK, build del panel admin OK y `alembic heads` con una sola cabeza. Tras el `push`, Render aplica `c4d5e6f7a8b9` y `d5e6f7a8b9c0` y Vercel publica la SPA; reforzar el smoke de producción una vez finalizado el deploy.
+
+## 2026-11-23 — Fix: migración `c4d5e6f7a8b9` fallaba en Postgres
+
+- **Síntoma**: el deploy en Render terminaba con status 1. El log mostraba `psycopg.errors.UndefinedFunction: operator does not exist: boolean = integer` en `UPDATE users SET has_title_or_authorization = 1 WHERE ... declaration_titular = 1`.
+- **Causa**: la migración usaba `1` para columnas `Boolean`. SQLite lo tolera (por eso pasó en local), pero PostgreSQL exige `TRUE`/`FALSE`.
+- **Fix**: se reemplazaron los literales por `TRUE` en ambos lados del `WHERE`; `alembic upgrade head` sobre una BD SQLite temporal recorrió las 10 revisiones sin errores.
+- **Estado en producción**: la transacción de Alembic se revertió, por lo que la versión sigue en `b3c4d5e6f7a8` y el nuevo `push` reintenta la migración corregida. El health check seguía respondiendo 200 con la instancia anterior mientras tanto.

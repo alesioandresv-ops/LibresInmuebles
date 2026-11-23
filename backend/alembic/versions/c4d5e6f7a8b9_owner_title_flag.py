@@ -28,9 +28,11 @@ def upgrade() -> None:
     )
     # Las cuentas que ya declararon titularidad bajo el flujo anterior no deben
     # perder la posibilidad de publicar.
+    # PostgreSQL no compara boolean con enteros (boolean = 1 falla con
+    # "operator does not exist"). TRUE/FALSE funciona en Postgres y SQLite.
     op.execute(
-        "UPDATE users SET has_title_or_authorization = 1 "
-        "WHERE role = 'propietario' OR declaration_titular = 1"
+        "UPDATE users SET has_title_or_authorization = TRUE "
+        "WHERE role = 'propietario' OR declaration_titular = TRUE"
     )
 
 
