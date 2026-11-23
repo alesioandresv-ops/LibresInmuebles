@@ -21,7 +21,7 @@ La guía técnica de referencia (arquitectura, comandos, gotchas de deploy) vive
 
 - **Producción**: API en `https://libreinmuebles-api.onrender.com` (Render Free) · SPA en `https://libres-inmuebles.vercel.app` (Vercel) · Postgres + Storage en Supabase.
 - **Repo**: monorepo `backend/` (FastAPI + SQLAlchemy 2 + Alembic) y `frontend/` (React 19 + Vite + Tailwind v4 + Vitest). Rama `main`.
-- **Último estado verificado** (07/11/2026): **tests backend (5 archivos afectados) verdes** · **43 tests frontend verdes** · `npm run build` OK · monetización + revisión de publicaciones + panel de admin implementados.
+- **Último estado verificado** (23/11/2026): **137 tests backend verdes** · **53 tests frontend verdes** · `npm run build` OK · `alembic upgrade head` aplicado en local hasta `d5e6f7a8b9c0` (una sola cabeza) · publicación gratuita + control anti-inmobiliaria implementados · SMTP cargado en Render · documentación y textos legales alineados. Los cambios del 23/11 se publican con el `push` a `main` de esta sesión.
 - **Estados vendida/alquilada** (07/11/2026): nueva sesión — ver entrada al final de la bitácora.
 - **Páginas legales** (14/10/2026): `/terminos` y `/privacidad` publicadas con los datos del titular cargados (ver sesión 7).
 - **Commits en curso (25/09/2026)**: el usuario **aprobó** el rediseño y pidió commits separados. `constants.js` fusiona el helper `operationPeriod` (rediseño) con el catálogo de barrios, así que el reparto pragmático es: (1) `feat: rediseño visual LibreInmuebles 2.0` (incluye catálogo + `NeighborhoodPicker`, que nacieron junto al rediseño), (2) `feat: SEO básico (robots, sitemap, JSON-LD)`, (3) `docs: bitácora, AGENTS y README`. Objetivo: cada commit **compila y pasa tests**.
@@ -151,6 +151,10 @@ Tests: +4 en `frontend/src/pages/Publish.test.jsx` (flujo con foto, quitar foto,
 | Sep 2026 | SEO: robots + sitemap + JSON-LD, sin prerender | Espera verificación manual en GSC |
 | Oct 2026 | Legal en español con jurisdicción local; TyC aclaran que la plataforma no es inmobiliaria | Sin dominio propio: correo dedicado `soportelibreinmuebles@gmail.com`; conviene revisión de un abogado antes de escalar |
 | Oct 2026 | Ante fallo de subida de foto al publicar, **no** borrar la publicación | Se conserva el trabajo del usuario; se lo redirige a editar para reintentar |
+| Nov 2026 | **Publicar es gratis**; solo el destacado sigue siendo pago | `payments_required` queda como flag legacy; `publication_paid` solo histórico. El dinero ya recibido por publicaciones no se toca sin decisión del usuario |
+| Nov 2026 | Declaración de título/autorización **sí/no, sin archivos** | Evita pedir documentos sensibles; el incumplimiento se atiende por reportes/moderación |
+| Nov 2026 | Bloquear 11 números de inmobiliarias locales y exigir teléfono al registrarse | Filtro automático sumado a la declaración jurada; no es verificación documental |
+| Nov 2026 | Límite de 3 publicaciones vigentes + anti-duplicados (título, WhatsApp, hash de foto) | Desincentiva reventa de avisos y cuentas múltiples; staff/cuenta institucional exentos |
 
 ---
 
@@ -198,12 +202,11 @@ Pendientes identificados (ideas para lo que falta):
 
 ## Pendientes
 
-- [ ] Aprobación visual del rediseño → **commit** (incluye catálogo, SEO, `AGENTS.md`, `README.md` e imágenes).
 - [ ] Verificar dominio en **Google Search Console** y pedir indexación (necesita el código que genera GSC).
-- [ ] Si más adelante se monetiza: definir pasarela de pago y modelo de destacados.
-- [ ] Revisión de los textos legales por un abogado antes de escalar (recomendado).
+- [ ] Revisión de los textos legales por un abogado antes de escalar (el borrador ya refleja la política vigente).
+- [ ] Notificar por email la aprobación/rechazo de publicaciones (el envío de consultas y el reset de contraseña ya funcionan; este evento sigue sin cablear).
 - [ ] Evaluar dominio propio (`libreinmuebles.com.ar`) y migrar el correo a `soporte@…`.
-- [ ] Commit/push de las páginas legales, `docs/manual-usuario.md` y el arreglo de fotos (cambios aún sin commitear).
+- [ ] Rotar la clave SMTP si se compartió al pegarla en una plantilla `.env` (recomendado por seguridad; ya no está en el repo).
 ## 2026-10-29 — Fix: borrado de usuarios desde panel admin fallaba en producción
 - **Síntoma**: el botón "Borrar" del panel no eliminaba usuarios; quedaban como `deleted_*@example.com`baneados.
 - **Causa**: en el fallback de borrado crudo de `admin_panel.py` se usaba `DELETE FROM payments WHERE user_id = ...`, pero la columna real es `payer_id` → `UndefinedColumn` → caía siempre al fallback de desactivación.
@@ -215,14 +218,13 @@ Pendientes identificados (ideas para lo que falta):
 - WhatsApp de contacto de LibreInmuebles (+54 9 377 468-309 → `wa.me/5493772468309`) agregado junto al email, con icono propio. Facebook/X siguen como placeholder sin URL.
 - Verificado: `npm test` (43 passed) y `npm run build` OK.
 
-## 2026-11-07 � Estados vendida / alquilada con banda diagonal
+## 2026-11-07 — Estados vendida / alquilada con banda diagonal
 
-Pedido: que la publicaci�n **no desaparezca** cuando se concreta la operaci�n, y que muestre una banda cruzada (sup. izquierda) con VENDIDA o ALQUILADA seg�n la operaci�n, para se�alizar al p�blico que s� se concretan ventas/alquileres.
+Pedido: que la publicación **no desaparezca** cuando se concreta la operación, y que muestre una banda cruzada (sup. izquierda) con VENDIDA o ALQUILADA según la operación, para señalizar al público que sí se concretan ventas/alquileres.
 
-- **Backend**: PropertyStatus suma SOLD='vendida' y RENTED='alquilada' (enums.py). Migraci�n 6c2a8d4e1b7 que hace ALTER TYPE property_status ADD VALUE IF NOT EXISTS en Postgres (con commit tras cada valor) y no-op en SQLite. communication_service.create_inquiry ahora bloquea consultas sobre finalizada/vendida/alquilada con mensaje gen�rico. El feed sigue excluyendo solo inalizada: vendida/alquilada quedan visibles con banda. El due�o elige el estado v�a el selector de Mis publicaciones (o staff desde moderaci�n).
-- **Frontend**: STATUS_LABELS con los 5 estados; MyProperties suma las 2 opciones al selector + badges rojo/azul; PropertyCard y PropertyDetail muestran banda diagonal -45� (roja VENDIDA / azul ALQUILADA) sobre la foto, que reemplaza al badge peque�o; test de cat�logo actualizado.
-- **Verificaci�n**: 54 tests backend de los archivos afectados verdes, 43 frontend verdes, 
-pm run build OK, lembic upgrade head aplicado en dev local (SQLite). Pendiente: push a main ? Render ejecuta la migraci�n contra Supabase (ALTER TYPE no destructivo).
+- **Backend**: PropertyStatus suma SOLD='vendida' y RENTED='alquilada' (enums.py). Migración f6c2a8d4e1b7 que hace ALTER TYPE property_status ADD VALUE IF NOT EXISTS en Postgres (con commit tras cada valor) y no-op en SQLite. communication_service.create_inquiry ahora bloquea consultas sobre finalizada/vendida/alquilada con mensaje genérico. El feed sigue excluyendo solo finalizada: vendida/alquilada quedan visibles con banda. El dueño elige el estado vía el selector de Mis publicaciones (o staff desde moderación).
+- **Frontend**: STATUS_LABELS con los 5 estados; MyProperties suma las 2 opciones al selector + badges rojo/azul; PropertyCard y PropertyDetail muestran banda diagonal -45° (roja VENDIDA / azul ALQUILADA) sobre la foto, que reemplaza al badge pequeño; test de catálogo actualizado.
+- **Verificación**: 54 tests backend de los archivos afectados verdes, 43 frontend verdes, npm run build OK, alembic upgrade head aplicado en dev local (SQLite). Pendiente: push a main → Render ejecuta la migración contra Supabase (ALTER TYPE no destructivo).
 
 ## 2026-11-12 — Panel admin: cambio de estado de propiedades
 
@@ -273,3 +275,49 @@ pm run build OK, lembic upgrade head aplicado en dev local (SQLite). Pendiente:
 - **Fix**: se quitó el `bind.commit()`; la migración ahora consulta `pg_enum` y solo ejecuta `ALTER TYPE ... ADD VALUE IF NOT EXISTS` para los valores que falten (idempotente, sin salir de la transacción). Con eso `alembic upgrade head` aplicó `f6c2a8d4e1b7 → a1b2c3d4e5f7 → b3c4d5e6f7a8` en una sola transacción.
 - **Aplicado en producción**: `alembic upgrade head` contra Supabase → `alembic_version = b3c4d5e6f7a8`, `properties.owner_name` creada, perfil `alesioandresv@gmail.com` renombrado a "Libre / Inmuebles" (email y rol de admin intactos). `GET /properties` volvió a **200** (antes 500) sin necesidad de redeploy.
 - **Lección**: nunca llamar `commit()`/`rollback()` sobre la conexión dentro de una migración de Alembic. Si un DDL exige autocommit (p. ej. `ALTER TYPE ... ADD VALUE` en Postgres < 12), usar `context.autocommit_block()` en lugar de tocar la conexión.
+
+## 2026-11-22 — Publicación gratuita para dueños directos + control anti-inmobiliaria
+
+**Diagnóstico del pago corregido.** La sospecha inicial era que los dueños habían pagado y el sistema no los mostraba. En realidad, `publication_paid: false` en producción no indica falta de pago: el propio usuario activaba ese campo manualmente cuando recibía la transferencia. El dinero **sí** se cobró y no se perdió. Igualmente se decidió cambiar el modelo: **publicar es gratis** y solo el **destacado** sigue siendo de pago. No se modifica ni se reembolsa nada histórico sin decisión explícita del usuario.
+
+**Respuesta a la pregunta original**: antes de este cambio, ¿se evitaba que inmobiliarias publicaran? **Solo parcialmente**: por declaración jurada, por el rol de dueño y por reportes/moderación. No existía ninguna verificación real de titularidad ni bloqueo de teléfonos. Ahora se suman controles automáticos, pero la declaración sigue siendo una declaración (sin documentos).
+
+### Backend
+
+- `Settings.payments_required = False` queda como flag **legacy**: ya no habilita ni bloquea la creación de publicaciones. `publication_paid` pasa a ser dato histórico (los pagos de publicación ya registrados se conservan y el staff puede seguir viéndolos como "Pago histórico"). Se mantuvo el endpoint de pagos por compatibilidad, pero la UI ya no ofrece ese concepto.
+- **Teléfono obligatorio** al registrarse y **bloqueo de 11 números de inmobiliarias locales**, normalizados con el nuevo `app/core/phones.py`. Acepta formatos `+549…`, con espacios y guiones. Se aplica al registrarse (teléfono y WhatsApp) y al cargar el WhatsApp de una publicación. Nuevos números se pueden sumar con `BLOCKED_PHONE_EXTRA_NUMBERS` sin reemplazar la lista base.
+- **Declaración de título/autorización sí/no** (`User.has_title_or_authorization`), sin subir archivos: se exige en `UserRegister` y en `POST /auth/become-owner`. Si es "no", no se puede publicar. Las cuentas existentes que ya habían declarado titularidad se habilitan en la migración para no dejarlas fuera.
+- **`PropertyService.create()` sin gate de pago** y con commit único al final: se eliminó el bug por el cual `PropertyRepository.create()` hacía `commit()` antes del 402 y dejaba publicaciones huérfanas. Ahora validation fallida = cero filas creadas.
+- **Límite de 3 publicaciones vigentes** por cuenta (`MAX_ACTIVE_PROPERTIES`); no cuentan rechazadas, finalizadas, vendidas ni alquiladas. Staff y cuenta institucional quedan exentos para cargar inmuebles de terceros.
+- **Anti-duplicados**: título repetido del mismo dueño (normalizando espacios/mayúsculas), WhatsApp repetido en otra publicación vigente de otro dueño y foto repetida por `sha256` (`PropertyImage.sha256` + índice). Todo devuelve 409 con mensión claro en español.
+- **Migraciones**: `c4d5e6f7a8b9_owner_title_flag` y `d5e6f7a8b9c0_image_duplicate_hash`. Se detectó y corrigió un error antes del deploy: `c4d5...` apuntaba a `f6c2a8d4e1b7`, lo que dejaba **dos cabezas** (la cadena real es `f6c2 → a1b2 → b3c4`). Se cambió `down_revision` a `b3c4d5e6f7a8`; `alembic heads` devuelve una sola cabeza y `alembic upgrade head` se aplicó correctamente en local (`b3c4 → c4d5 → d5e6`).
+
+### Frontend
+
+- `Register.jsx`: teléfono obligatorio; la declaración jurada y la pregunta sí/no de título/autorización solo aparecen para quien elige publicar. `Protected.jsx`: la activación de dueño también exige responder "Sí".
+- `Publish.jsx` y `EditProperty.jsx`: ejemplos de título y descripción como `placeholder` + texto de ayuda, para no tener que borrar y reescribir. Se quitó el banner de "pago único por propiedad" y el enlace a pagos cuando llegaba un 402 (ya no existe).
+- `MyPayments.jsx`: solo permite declarar **destacados**; la navegación dice "Destacados". Panel admin: badge "Publicación gratuita" (o "Pago histórico" para los registros viejos) y textos sin referencias al crédito de publicación.
+- Proxy de Vite ampliado con `/payments` y `/admin` (también en el panel admin legacy).
+
+### Verificación
+
+- **137 tests backend** en verde, incluido el nuevo `tests/test_owner_policy.py` (10 casos: normalización de teléfonos, teléfono obligatorio, números bloqueados, título/autorización "no", límite de 3, duplicados por título/contacto/foto).
+- **53 tests frontend** en verde (nuevos `Register.test.jsx` y casos en `Protected.test.jsx` / `Publish.test.jsx`). `npm run build` OK (SPA y panel admin legacy, que se recompiló en `backend/app/admin_dist` con los mismos textos).
+- **Smoke contra producción** (`app.scripts.smoke_prod`): `/health`, `/properties` (4 publicaciones) y detalle → 200. Sigue sirviendo el código anterior hasta el `push` a `main`.
+- Actualizados `.env.example`, `.env.example.prod`, `render.yaml`, `README.md`, `docs/ER.md`, `docs/manual-usuario.md` y `sitemap.xml`.
+
+### Requiere intervención del usuario (no se pudo hacer desde el repo)
+
+1. **Correo/SMTP**: las credenciales de producción siguen vacías; sin ellas no hay emails transaccionales (el reset de contraseña solo se loguea). Hace falta SMTP_HOST/USUARIO/PASSWORD (Brevo, SendGrid, Gmail con app password) en Render.
+2. **Variables de Render/Vercel**: conviene borrar o poner en `false` la variable `PAYMENTS_REQUIRED` si quedó en `true`, y cargar `MAX_ACTIVE_PROPERTIES=3`. La lógica ya no depende de esos valores, pero evita confusión operativa.
+3. **Pagos históricos de publicación**: decidir qué hacer con quienes pagaron antes del cambio (crédito para destacado, reembolso o simplemente dejar el registro como histórico). No se tocó ningún dato de pagos.
+4. **Revisión legal** de términos/privacidad para reflejar la nueva política de "sin documentos, declaración + moderación".
+5. **Deploy**: hacer `push` a `main` para que Render aplique las dos migraciones y Vercel publique el frontend. No se hizo commit ni push en esta sesión.
+
+## 2026-11-23 — Cierre: SMTP en Render, pagos históricos y documentación
+
+- **SMTP resuelto por el usuario**: credenciales cargadas en Render → Environment y `FRONTEND_URL` confirmado. Se quitaron las variables SMTP de `render.yaml` (Render preserva las existentes aunque no figuren en el Blueprint) y se limpió la clave que había quedado en las plantillas `.env.example` / `.env.example.prod`. **Recomendación pendiente**: rotar esa clave si se compartió y verificar el reset de contraseña en producción (en logs debe aparecer el envío real, no `[EMAIL DEV]`).
+- **Pagos históricos: decisión cerrada.** El usuario confirmó que **ya se reembolsó** y que los `Payment(kind=publicacion)` se conservan **solo como registro histórico**, sin créditos ni reclamos. No se modifica la base. En consecuencia se quitó el código que devolvía créditos al rechazar una publicación (`PropertyService.review`) y el que marcaba `publication_paid` al aprobar un pago legacy (`PaymentService.review`).
+- **Textos legales**: `/terminos` y `/privacidad` actualizados (teléfono obligatorio, declaración sin documentos, publicación gratis, destacado opcional, límite de 3, duplicados, hash SHA-256 de fotos y Brevo como encargado del correo). Sigue recomendable la revisión de un abogado antes de escalar.
+- **Auditoría documental**: `plan.md` (sección 8), `AGENTS.md`, `README.md`, `docs/ER.md` (se suman `Payment` e `InquiryReply` y se actualiza la carga de relaciones) y las plantillas `.env` quedaron alineadas con el código. Se conservan las entradas históricas de esta bitácora; solo se limpió la lista "Pendientes".
+- **Verificación**: **137 tests backend**, **53 tests frontend**, `npm run build` OK, build del panel admin OK y `alembic heads` con una sola cabeza. Tras el `push`, Render aplica `c4d5e6f7a8b9` y `d5e6f7a8b9c0` y Vercel publica la SPA; reforzar el smoke de producción una vez finalizado el deploy.

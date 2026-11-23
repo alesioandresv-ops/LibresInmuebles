@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { createProperty, uploadImage } from "../api/properties.js";
 import { Alert } from "../components/Feedback.jsx";
 import NeighborhoodPicker from "../components/NeighborhoodPicker.jsx";
@@ -58,7 +58,6 @@ export default function Publish() {
   const [photos, setPhotos] = useState([]);
   const [photoError, setPhotoError] = useState(null);
   const [error, setError] = useState(null);
-  const [needsPayment, setNeedsPayment] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const set = (field) => (e) =>
@@ -128,15 +127,7 @@ export default function Publish() {
     try {
       created = await createProperty(toPayload());
     } catch (err) {
-      if (err.status === 402) {
-        // Gate de monetización: sin pago acreditado no se puede publicar.
-        setError(
-          "No tenés un pago de publicación acreditado. Declará la transferencia desde Mis pagos y esperá la verificación del equipo."
-        );
-        setNeedsPayment(true);
-      } else {
-        setError(err.message ?? "No se pudo publicar. Revisá los datos e intentá de nuevo.");
-      }
+      setError(err.message ?? "No se pudo publicar. Revisá los datos e intentá de nuevo.");
       setSubmitting(false);
       return;
     }
@@ -213,12 +204,10 @@ export default function Publish() {
       </p>
 
       <div className="mb-6 rounded-lg border border-brand-100 bg-brand-50 p-4 text-sm text-brand-900">
-        Publicar requiere un <strong>pago único por propiedad</strong>. Declará la transferencia en{" "}
-        <Link to="/pagos" className="font-semibold underline">
-          Mis pagos
-        </Link>{" "}
-        y esperá la verificación. Después de publicar, el equipo revisa el contenido antes de
-        mostrarlo en el listado.
+        <strong>Publicar es gratis</strong> para dueños directos: podés tener hasta{" "}
+        <strong>3 inmuebles vigentes</strong> por cuenta. El equipo revisa el contenido antes de
+        mostrarlo en el listado. Si querés que aparezca primero, podés contratar el{" "}
+        <strong>destacado</strong> desde «Mis pagos»; es opcional.
       </div>
 
       {/* Indicador de pasos */}
@@ -242,16 +231,6 @@ export default function Publish() {
       {error && (
         <div className="mb-4">
           <Alert kind="error">{error}</Alert>
-          {needsPayment && (
-            <div className="mt-3">
-              <Link
-                to="/pagos"
-                className="inline-block px-5 py-2 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
-              >
-                Ir a Pagos
-              </Link>
-            </div>
-          )}
         </div>
       )}
 
@@ -297,7 +276,18 @@ export default function Publish() {
               <label className={labelCls} htmlFor="title">
                 Título
               </label>
-              <input id="title" className={inputCls} value={form.title} onChange={set("title")} maxLength={200} />
+              <input
+                id="title"
+                className={inputCls}
+                value={form.title}
+                onChange={set("title")}
+                maxLength={200}
+                placeholder="Ej.: Departamento 2 ambientes en alquiler — Centro"
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                Ejemplos: «Casa 3 dormitorios en venta — Barrio 508» · «Terreno 200 m² en venta — Las Carmelitas» ·
+                «Monoambiente amueblado en alquiler temporal». Incluí operación, tipo y barrio.
+              </p>
             </div>
             <div className="sm:col-span-2">
               <label className={labelCls} htmlFor="description">
@@ -309,7 +299,12 @@ export default function Publish() {
                 rows={4}
                 value={form.description}
                 onChange={set("description")}
+                placeholder="Ej.: Departamento luminoso de 2 ambientes, cocina con termotanque y baño completo. A metros de la plaza, en zona tranquila y con transporte cerca. Se acepta garante. Consultas por WhatsApp."
               />
+              <p className="mt-1 text-xs text-gray-500">
+                Contá qué tiene (ambientes, superficie, servicios), el estado, la zona y cómo visitarlo. Ej.: «Casa
+                amplia con patio y cochera, lista para habitar. Sin comisión ni depósito. Contrato con escribano».
+              </p>
             </div>
             <div>
               <label className={labelCls}>Barrio</label>

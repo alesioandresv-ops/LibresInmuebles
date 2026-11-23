@@ -15,6 +15,7 @@ OWNER = {
     "last_name": "Perez",
     "role": "propietario",
     "declaration_titular": True,
+    "has_title_or_authorization": True,
     "phone": "3782456789",
 }
 SEEKER = {
@@ -24,6 +25,8 @@ SEEKER = {
     "last_name": "Lopez",
     "role": "buscador",
     "declaration_titular": True,
+    "has_title_or_authorization": True,
+    "phone": "3782456789",
 }
 
 PROP = {
@@ -142,7 +145,7 @@ def test_owner_inbox_shows_sender_contact(client):
     assert body["total"] == 1
     inquiry = body["items"][0]
     assert inquiry["sender_email"] == SEEKER["email"]
-    assert inquiry["sender_phone"] is None
+    assert inquiry["sender_phone"] == SEEKER["phone"]
     assert inquiry["is_read"] is False
 
 

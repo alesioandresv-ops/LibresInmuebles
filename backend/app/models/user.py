@@ -25,6 +25,13 @@ class User(Base):
     declaration_titular: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, doc="Declaración jurada de titular/poseedor directo (anti-agencia)"
     )
+    has_title_or_authorization: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+        doc="Declara poseer título de propiedad o autorización para ofrecer el inmueble",
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_staff: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false(),

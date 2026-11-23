@@ -189,8 +189,8 @@ export default function Properties() {
                           ★ Destacada hasta {formatDateTime(p.featured_until)}
                         </span>
                       )}
-                      <span className={`text-xs px-2 py-0.5 rounded-full border ${p.publication_paid ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-gray-200 bg-gray-50 text-gray-600"}`}>
-                        {p.publication_paid ? "Pago acreditado" : "Sin pago acreditado"}
+                      <span className="text-xs px-2 py-0.5 rounded-full border border-gray-200 bg-gray-50 text-gray-600">
+                        {p.publication_paid ? "Pago histórico" : "Publicación gratuita"}
                       </span>
                       <span className="text-xs px-2 py-0.5 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-700">
                         {PROPERTY_STATUS_LABELS[p.status] ?? p.status}

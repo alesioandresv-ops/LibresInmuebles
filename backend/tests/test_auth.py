@@ -15,6 +15,8 @@ VALID_OWNER = {
     "last_name": "Perez",
     "role": "propietario",
     "declaration_titular": True,
+    "has_title_or_authorization": True,
+    "phone": "3782456789",
 }
 
 

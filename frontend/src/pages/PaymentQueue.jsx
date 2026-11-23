@@ -82,9 +82,9 @@ export default function PaymentQueue({ embedded = false, onChanged }) {
           Pagos declarados
         </h2>
         <p className="text-gray-600 mt-1 mb-2 text-sm">
-          Verificá las transferencias. Al aprobar un <strong>pago de publicación</strong> se
-          habilita el crédito para publicar; al aprobar un <strong>pago de destacado</strong> se
-          activan o renuevan 30 días.
+          Verificá las transferencias de <strong>destacados</strong>: al aprobarlas se activan o
+          renuevan 30 días de visibilidad prioritaria. Publicar es gratis; los pagos de publicación
+          que aparezcan son registros históricos.
         </p>
       </div>
 
@@ -132,7 +132,7 @@ export default function PaymentQueue({ embedded = false, onChanged }) {
                           {p.property_title}
                         </Link>
                       ) : (
-                        "Crédito de publicación (sin propiedad aún)"
+                        "Pago de publicación histórico (sin propiedad asociada)"
                       )}
                     </p>
                     <p className="text-sm mt-1 text-gray-700">

@@ -18,11 +18,11 @@ const STATUS_STYLE = {
 };
 
 export default function MyPayments() {
-  usePageTitle("Mis pagos");
+  usePageTitle("Destacados");
   const [searchParams] = useSearchParams();
   const preselectedProperty = searchParams.get("property") ?? "";
-  const initialKind =
-    preselectedProperty || searchParams.get("kind") === "destacado" ? "destacado" : "publicacion";
+  // Publicar es gratis: el único concepto payable es el destacado.
+  const initialKind = "destacado";
   const [config, setConfig] = useState(null);
   const [payments, setPayments] = useState([]);
   const [properties, setProperties] = useState([]);
@@ -80,9 +80,7 @@ export default function MyPayments() {
       }
       await declarePayment(payload);
       setSuccess(
-        form.kind === "destacado"
-          ? "Pago de destacado registrado. Cuando el equipo verifique la transferencia se activarán 30 días de destacado."
-          : "Transferencia registrada. Cuando el equipo verifique el pago vas a poder publicar (y la publicación quedará pendiente de aprobación)."
+        "Pago de destacado registrado. Cuando el equipo verifique la transferencia se activarán 30 días de destacado."
       );
       setForm({ kind: form.kind, property_id: form.property_id, reference: "", paid_at: "" });
       await load();
@@ -96,10 +94,7 @@ export default function MyPayments() {
   const fmtAmount = (a) => `$ ${Number(a).toLocaleString("es-AR")}`;
 
   const selectedProperty = properties.find((p) => String(p.id) === String(form.property_id));
-  const concept =
-    form.kind === "destacado"
-      ? `destacado de "${selectedProperty?.title ?? "mi publicación"}"`
-      : "publicación de un inmueble";
+  const concept = `destacado de "${selectedProperty?.title ?? "mi publicación"}"`;
   const receiptText = `Hola, envío el comprobante de la transferencia por el ${concept} en LibreInmuebles.${
     form.reference ? ` Referencia: ${form.reference}.` : ""
   }`;
@@ -109,10 +104,11 @@ export default function MyPayments() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-bold text-brand-900">Pagos</h1>
+      <h1 className="text-2xl font-bold text-brand-900">Destacados</h1>
       <p className="text-gray-600 mt-1 mb-6">
-        Para publicar necesitás abonar una única tarifa por propiedad. El destacado en el listado
-        se abona por mes, opcionalmente.
+        <strong>Publicar es gratis</strong> para dueños directos (hasta 3 inmuebles vigentes por cuenta). El
+        destacado en el listado es opcional y se abona por mes: cuando verificamos tu transferencia, tu
+        aviso aparece primero durante 30 días.
       </p>
 
       {error && <Alert kind="error">{error}</Alert>}
@@ -147,11 +143,7 @@ export default function MyPayments() {
               </div>
             )}
           </dl>
-          <div className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-            <p>
-              Publicación (pago único):{" "}
-              <span className="font-bold text-brand-900">{fmtAmount(config.publication_price)}</span>
-            </p>
+          <div className="mt-4 pt-4 border-t border-gray-100 text-sm">
             <p>
               Destacado (por mes):{" "}
               <span className="font-bold text-brand-900">
@@ -183,55 +175,33 @@ export default function MyPayments() {
         <h2 className="font-bold text-brand-900 mb-3">Declarar transferencia</h2>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label htmlFor="kind" className="block text-sm text-gray-600 mb-1">
-              Concepto
+            <label htmlFor="property_id" className="block text-sm text-gray-600 mb-1">
+              Publicación a destacar
             </label>
             <select
-              id="kind"
-              value={form.kind}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  kind: e.target.value,
-                  property_id: e.target.value === "publicacion" ? "" : form.property_id,
-                })
-              }
+              id="property_id"
+              value={form.property_id}
+              onChange={(e) => setForm({ ...form, property_id: e.target.value })}
+              required
               className="w-full border border-gray-300 rounded-md p-2 text-sm"
             >
-              <option value="publicacion">Publicación (único)</option>
-              <option value="destacado">Destacado (mensual)</option>
+              <option value="">Elegí una publicación…</option>
+              {properties.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
             </select>
+            {properties.length === 0 && (
+              <p className="mt-1 text-xs text-amber-700">
+                Todavía no tenés publicaciones.{" "}
+                <Link to="/publicar" className="underline">
+                  Publicá una primero
+                </Link>
+                .
+              </p>
+            )}
           </div>
-          {form.kind === "destacado" && (
-            <div>
-              <label htmlFor="property_id" className="block text-sm text-gray-600 mb-1">
-                Publicación a destacar
-              </label>
-              <select
-                id="property_id"
-                value={form.property_id}
-                onChange={(e) => setForm({ ...form, property_id: e.target.value })}
-                required
-                className="w-full border border-gray-300 rounded-md p-2 text-sm"
-              >
-                <option value="">Elegí una publicación…</option>
-                {properties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
-              </select>
-              {properties.length === 0 && (
-                <p className="mt-1 text-xs text-amber-700">
-                  Todavía no tenés publicaciones.{" "}
-                  <Link to="/publicar" className="underline">
-                    Publicá una primero
-                  </Link>
-                  .
-                </p>
-              )}
-            </div>
-          )}
           <div>
             <label htmlFor="reference" className="block text-sm text-gray-600 mb-1">
               Referencia de la transferencia

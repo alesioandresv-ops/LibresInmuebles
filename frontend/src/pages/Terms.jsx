@@ -5,7 +5,7 @@ import { renderMarkdown } from "../lib/markdown.js";
 
 const TERMS_CONTENT = `# TÉRMINOS Y CONDICIONES DE USO DE LIBREINMUEBLES
 
-**Última actualización:** Octubre de 2026
+**Última actualización:** Noviembre de 2026
 
 ## 1. Aceptación de los Términos
 
@@ -43,7 +43,9 @@ La Plataforma está orientada, principalmente, a inmuebles ubicados en **Paso de
 ## 6. Registro, Cuentas de Usuario y Roles
 
 ### 6.1. Registro
-Para acceder a ciertas funcionalidades (enviar consultas, responder mensajes, publicar inmuebles, reportar publicaciones) es necesario registrarse, proporcionando información veraz, completa y actualizada.
+Para acceder a ciertas funcionalidades (enviar consultas, responder mensajes, publicar inmuebles, reportar publicaciones) es necesario registrarse, proporcionando información veraz, completa y actualizada. El **teléfono es obligatorio**. Quienes elijan el rol **Propietario** deben aceptar la declaración de dueño directo y declarar si poseen título de propiedad y/o autorización para ofrecer el inmueble. **No se solicitan fotos ni documentos**: se trata de una declaración bajo responsabilidad del usuario.
+
+El Titular puede rechazar registros que utilicen números de teléfono conocidos de inmobiliarias locales, como medida de protección del modelo "Dueño Directo". Este bloqueo es disuasorio y no constituye una verificación de titularidad.
 
 ### 6.2. Responsabilidad de la cuenta
 El usuario es el único responsable de:
@@ -63,7 +65,7 @@ Para utilizar la Plataforma se requiere ser mayor de 18 años o contar con capac
 ## 7. Publicaciones de Inmuebles (Obligaciones del Propietario)
 
 ### 7.1. Propiedad directa
-El Usuario que publique un inmueble como **Propietario** declara y garantiza, bajo su exclusiva responsabilidad, que **es dueño directo del inmueble** que publica, o que cuenta con autorización legítima e idónea para ofrecerlo en la Plataforma.
+El Usuario que publique un inmueble como **Propietario** declara y garantiza, bajo su exclusiva responsabilidad, que **es dueño directo del inmueble** que publica, o que cuenta con autorización legítima e idónea para ofrecerlo en la Plataforma. Al registrarse debe responder **"Sí"** a la pregunta sobre título o autorización: si responde **"No"**, no podrá publicar. La Plataforma **no pide ni revisa documentos**; la declaración se contrarresta únicamente con la moderación y los reportes de otros usuarios.
 
 **Queda terminantemente prohibido** publicar inmuebles en calidad de intermediario, corredor, inmobiliaria o persona que no sea propietario directo. Esta conducta podrá dar lugar a la baja inmediata de la publicación, suspensión o cancelación de la cuenta, sin perjuicio de las responsabilidades legales que correspondan.
 
@@ -74,9 +76,16 @@ El Propietario se obliga a que toda la información de la publicación (título,
 Las fotografías deben corresponder **exclusivamente al inmueble publicado**. Queda prohibido subir imágenes que infrinjan derechos de terceros, contengan información sensible no autorizada, sean engañosas o no representen la realidad del inmueble.
 
 ### 7.4. Actualización del estado
-El Propietario es responsable de **mantener actualizado el estado de sus publicaciones** (Disponible, En negociación o Finalizada). Debe dar de baja o marcar como finalizada aquella publicación que ya no esté disponible, a fin de evitar consultas innecesarias.
+El Propietario es responsable de **mantener actualizado el estado de sus publicaciones** (Disponible, En negociación, Finalizada, Vendida o Alquilada). Debe marcar como vendida, alquilada o finalizada aquella publicación que ya no esté disponible, a fin de evitar consultas innecesarias.
 
-### 7.5. Responsabilidad exclusiva del contenido publicado
+### 7.5. Publicación gratuita, destacado opcional y límites
+**Publicar es gratis.** No se cobra ni se verifica ningún pago para crear, editar o mantener un aviso; los pagos de publicación registrados con anterioridad quedan como **registro histórico** (ya reembolsados) y no generan derechos ni créditos.
+
+Cada cuenta puede tener hasta **3 publicaciones vigentes** simultáneas. No se cuentan las publicaciones rechazadas, finalizadas, vendidas ni alquiladas. Se rechazan automáticamente las publicaciones duplicadas por **título repetido del mismo dueño**, **WhatsApp ya usado por otro dueño** o **fotografías idénticas** (comparadas mediante una huella SHA-256) presentes en otra publicación vigente.
+
+El **destacado** es un servicio **opcional y de pago** que hace que el aviso aparezca primero durante 30 días. No es necesario para publicar ni para que el inmueble se muestre en el listado. Las publicaciones pueden quedar **pendientes de revisión** y el equipo puede aprobarlas o rechazarlas con un motivo; corregir y reenviar una publicación rechazada **no tiene costo**.
+
+### 7.6. Responsabilidad exclusiva del contenido publicado
 **El usuario es el único y exclusivo responsable del contenido que carga, publica o transmite en la Plataforma.** El Titular no verifica, avala ni garantiza la veracidad, exactitud, legalidad o disponibilidad real de los inmuebles publicados.
 
 ## 8. Uso Prohibido
@@ -111,7 +120,7 @@ La Plataforma ofrece enlaces para contactar por WhatsApp o correo electrónico a
 ## 10. Moderación, Suspensión y Baja de Contenido/Cuentas
 
 ### 10.1. Facultad de moderación
-El Titular se reserva el derecho, a su único y exclusivo criterio, de revisar, moderar, editar, rechazar, ocultar, eliminar o dar de baja, total o parcialmente, cualquier publicación, mensaje, reporte o cuenta, cuando exista sospecha razonable o constancia de incumplimiento a estos Términos, sin necesidad de aviso previo.
+El Titular puede revisar, moderar, editar, rechazar, ocultar, eliminar o dar de baja, total o parcialmente, cualquier publicación, mensaje, reporte o cuenta cuando exista sospecha razonable o constancia de incumplimiento de estos Términos. El circuito habitual es: **publicación pendiente → aprobación o rechazo con motivo → corrección y reenvío sin costo**. En casos graves o cuando exista riesgo para terceros, la medida puede aplicarse **sin aviso previo** y con efecto inmediato, conforme a lo previsto en el apartado 10.3.
 
 ### 10.2. Suspensión o cancelación
 El Titular podrá suspender temporalmente o cancelar definitivamente una cuenta de usuario en caso de:

@@ -12,10 +12,13 @@ export function fetchMe() {
   return apiFetch("/auth/me");
 }
 
-export function becomeOwner(declarationTitular) {
+export function becomeOwner(declarationTitular, hasTitleOrAuthorization) {
   return apiFetch("/auth/become-owner", {
     method: "POST",
-    body: { declaration_titular: Boolean(declarationTitular) },
+    body: {
+      declaration_titular: Boolean(declarationTitular),
+      has_title_or_authorization: Boolean(hasTitleOrAuthorization),
+    },
   });
 }
 

@@ -25,6 +25,7 @@ export function RequireAuth({ children }) {
 function OwnerActivation() {
   const { becomeOwner } = useAuth();
   const [accepted, setAccepted] = useState(false);
+  const [hasTitle, setHasTitle] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
@@ -32,7 +33,7 @@ function OwnerActivation() {
     setSubmitting(true);
     setError(null);
     try {
-      await becomeOwner(true);
+      await becomeOwner(true, hasTitle);
     } catch (e) {
       setError(e.message ?? "No se pudo activar el perfil de Dueño Directo.");
     } finally {
@@ -45,8 +46,9 @@ function OwnerActivation() {
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
         <h1 className="text-2xl font-bold text-brand-900">Activá tu perfil de Dueño Directo</h1>
         <p className="text-gray-600 mt-2 text-sm">
-          Tu cuenta está creada como buscador. Para publicar inmuebles (y gestionar pagos o
-          destacados) necesitás declarar que sos titular o poseedor directo del inmueble.
+          Tu cuenta está creada como buscador. Para publicar inmuebles (y gestionar destacados)
+          necesitás declarar que sos titular o poseedor directo y que poseés el título de propiedad
+          o una autorización para ofrecerlo. Publicar es gratis; el destacado es opcional y de pago.
         </p>
 
         {error && (
@@ -66,9 +68,43 @@ function OwnerActivation() {
           </span>
         </label>
 
+        <div className="mt-4 rounded-md border border-gray-200 p-3">
+          <p className="text-sm font-medium text-gray-800 mb-2">
+            ¿Poseés título de propiedad y/o autorización para ofrecer el inmueble?
+          </p>
+          <p className="text-xs text-gray-500 mb-2">No hace falta subir documentos: es una declaración.</p>
+          <div className="flex gap-4">
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <input
+                type="radio"
+                name="activacion_titulo"
+                checked={hasTitle === true}
+                onChange={() => setHasTitle(true)}
+                className="w-4 h-4 text-brand-600"
+              />
+              Sí
+            </label>
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <input
+                type="radio"
+                name="activacion_titulo"
+                checked={hasTitle === false}
+                onChange={() => setHasTitle(false)}
+                className="w-4 h-4 text-brand-600"
+              />
+              No
+            </label>
+          </div>
+          {!hasTitle && (
+            <p className="mt-2 text-xs text-red-600">
+              Sin título de propiedad o autorización no podés publicar en LibreInmuebles.
+            </p>
+          )}
+        </div>
+
         <button
           type="button"
-          disabled={!accepted || submitting}
+          disabled={!accepted || !hasTitle || submitting}
           onClick={handleActivate}
           className="mt-5 w-full rounded-md bg-brand-600 px-4 py-2 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-40 disabled:cursor-not-allowed"
         >

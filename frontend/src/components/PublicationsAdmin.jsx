@@ -202,14 +202,8 @@ export default function PublicationsAdmin({ onChanged }) {
                           ★ Destacada hasta {formatDateTime(p.featured_until)}
                         </span>
                       )}
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded-full border ${
-                          p.publication_paid
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                            : "border-gray-200 bg-gray-50 text-gray-600"
-                        }`}
-                      >
-                        {p.publication_paid ? "Pago acreditado" : "Sin pago acreditado"}
+                      <span className="text-xs px-2 py-0.5 rounded-full border border-gray-200 bg-gray-50 text-gray-600">
+                        {p.publication_paid ? "Pago histórico" : "Publicación gratuita"}
                       </span>
                     </div>
 
@@ -305,8 +299,7 @@ export default function PublicationsAdmin({ onChanged }) {
             <h3 className="text-lg font-bold text-brand-900 mb-2">Rechazar publicación</h3>
             <p className="text-sm text-gray-600 mb-3">
               <strong>{rejecting.title}</strong> dejará de ser visible para el público. El dueño
-              podrá corregirla y volverá a la cola de revisión. El crédito de publicación se
-              devuelve automáticamente.
+              podrá corregirla y volverá a la cola de revisión sin costo (publicar es gratis).
             </p>
             <textarea
               value={note}

@@ -19,6 +19,8 @@ OWNER = {
     "last_name": "Perez",
     "role": "propietario",
     "declaration_titular": True,
+    "has_title_or_authorization": True,
+    "phone": "3782456789",
 }
 SEEKER = {
     "email": "buscador_admin@example.com",
@@ -27,6 +29,8 @@ SEEKER = {
     "last_name": "Lopez",
     "role": "buscador",
     "declaration_titular": True,
+    "has_title_or_authorization": True,
+    "phone": "3782456789",
 }
 STAFF = {
     "email": "staff_admin@example.com",
@@ -35,6 +39,8 @@ STAFF = {
     "last_name": "Radora",
     "role": "buscador",
     "declaration_titular": True,
+    "has_title_or_authorization": True,
+    "phone": "3782456789",
 }
 OTHER = {
     "email": "otro_admin@example.com",
@@ -43,6 +49,8 @@ OTHER = {
     "last_name": "Cualquiera",
     "role": "propietario",
     "declaration_titular": True,
+    "has_title_or_authorization": True,
+    "phone": "3782456789",
 }
 
 PROP = {
@@ -140,10 +148,10 @@ def test_become_owner_requires_declaration_and_enables_publishing(client):
     resp = c.post("/properties", json=PROP, headers=auth(token))
     assert resp.status_code == 403
 
-    resp = c.post("/auth/become-owner", json={"declaration_titular": False}, headers=auth(token))
+    resp = c.post("/auth/become-owner", json={"declaration_titular": False, "has_title_or_authorization": True}, headers=auth(token))
     assert resp.status_code == 422
 
-    resp = c.post("/auth/become-owner", json={"declaration_titular": True}, headers=auth(token))
+    resp = c.post("/auth/become-owner", json={"declaration_titular": True, "has_title_or_authorization": True}, headers=auth(token))
     assert resp.status_code == 200, resp.text
     assert resp.json()["role"] == "propietario"
 
@@ -152,7 +160,7 @@ def test_become_owner_requires_declaration_and_enables_publishing(client):
 
 
 def test_become_owner_requires_auth(client):
-    resp = client[0].post("/auth/become-owner", json={"declaration_titular": True})
+    resp = client[0].post("/auth/become-owner", json={"declaration_titular": True, "has_title_or_authorization": True})
     assert resp.status_code == 401
 
 
@@ -203,56 +211,51 @@ def test_staff_approves_publication_and_it_appears_in_feed(client):
     assert review_property(c, admin, prop["id"], approve=True).status_code == 409
 
 
-def test_rejecting_publication_refunds_the_credit(client):
+def test_rejected_publication_can_be_republished_for_free(client):
     c, TestSession = client
     settings = get_settings()
     settings.publication_review_required = True
-    settings.payments_required = True
+    settings.payments_required = False
     token = register(c, OWNER)
-
-    # Declara la transferencia y el staff la aprueba → crédito disponible.
-    resp = c.post("/payments", json={"kind": "publicacion", "reference": "TRF-900001"}, headers=auth(token))
-    assert resp.status_code == 201, resp.text
     admin = staff_token(c, TestSession)
-    payment_id = c.get("/payments", headers=auth(admin)).json()["items"][0]["id"]
-    resp = c.patch(f"/payments/{payment_id}/review", json={"approve": True}, headers=auth(admin))
-    assert resp.status_code == 200, resp.text
 
     prop = publish(c, token)
-    assert prop["publication_paid"] is True
+    assert prop["publication_paid"] is False
 
     resp = review_property(c, admin, prop["id"], approve=False, note="Fotos borrosas")
     assert resp.status_code == 200, resp.text
     assert resp.json()["review_status"] == "rechazada"
     assert resp.json()["review_note"] == "Fotos borrosas"
-    assert resp.json()["publication_paid"] is False
 
-    db = TestSession()
-    try:
-        payment = db.get(Payment, payment_id)
-        assert payment.property_id is None
-        assert payment.status.value == "aprobado"
-    finally:
-        db.close()
-
-    # El crédito volvió a quedar disponible: puede publicar de nuevo sin pagar.
+    # Publicar de nuevo es gratis y no cuenta contra el límite de 3.
     second = publish(c, token, dict(PROP, title="Casa corregida y republicada"))
-    assert second["publication_paid"] is True
+    assert second["publication_paid"] is False
     assert second["id"] != prop["id"]
 
-    # Ya no puede publicar una tercera sin declarar otro pago.
-    resp = c.post(
-        "/properties", json=dict(PROP, title="Tercera casa sin crédito"), headers=auth(token)
+    # El límite es de 3 publicaciones vigentes por cuenta (la rechazada no cuenta).
+    third = c.post(
+        "/properties", json=dict(PROP, title="Tercera casa del dueño"), headers=auth(token)
     )
-    assert resp.status_code == 402
+    assert third.status_code == 201, third.text
 
-    # Tampoco puede "reciclar" la rechazada: el crédito ya está usado.
+    fourth = c.post(
+        "/properties", json=dict(PROP, title="Cuarta casa del dueño"), headers=auth(token)
+    )
+    assert fourth.status_code == 201, fourth.text
+
+    fifth = c.post(
+        "/properties", json=dict(PROP, title="Quinta casa del dueño"), headers=auth(token)
+    )
+    assert fifth.status_code == 409
+
+    # Editar la rechazada la devuelve a revisión sin costo.
     resp = c.put(
         f"/properties/{prop['id']}",
-        json={"description": "Intento de reutilizar el crédito ya consumido."},
+        json={"description": "Corrección de la publicación rechazada."},
         headers=auth(token),
     )
-    assert resp.status_code == 402
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["review_status"] == "pendiente"
 
 
 def test_editing_rejected_publication_returns_it_to_the_queue(client):

@@ -47,7 +47,8 @@ class UserRepository:
         return items, total
 
     def create(self, email: str, password_hash: str, first_name: str, last_name: str,
-               role, declaration_titular: bool, is_staff: bool, phone: str | None, whatsapp: str | None) -> User:
+               role, declaration_titular: bool, is_staff: bool, phone: str | None, whatsapp: str | None,
+               has_title_or_authorization: bool = False) -> User:
         user = User(
             email=email,
             password_hash=password_hash,
@@ -55,6 +56,7 @@ class UserRepository:
             last_name=last_name,
             role=role,
             declaration_titular=declaration_titular,
+            has_title_or_authorization=has_title_or_authorization,
             is_staff=is_staff,
             phone=phone,
             whatsapp=whatsapp,

@@ -75,12 +75,24 @@ class Settings(BaseSettings):
     rate_limit_login_per_minute: int = 10
     rate_limit_register_per_minute: int = 5
 
-    # Monetización (valores en ARS). La publicación requiere un pago único por
-    # propiedad; el destacado se abona por mes. Configurables sin redeploy.
-    payments_required: bool = True  # false desactiva el gate (útil en staging/tests)
+    # Monetización (valores en ARS). Publicar es GRATIS para dueños directos;
+    # solo el destacado se abona por mes. `payments_required` queda como flag
+    # legacy para no romper despliegues existentes, pero ya no gobierna la
+    # creación de publicaciones.
+    payments_required: bool = False
     publication_review_required: bool = True  # false publica sin aprobación previa del staff
-    payment_publication_price: Decimal = Decimal("30000")
+    payment_publication_price: Decimal = Decimal("30000")  # histórico, no se cobra
     payment_featured_price_monthly: Decimal = Decimal("50000")
+
+    # Política "Dueño Directo": hasta 3 publicaciones vigentes por cuenta y
+    # bloqueo de números conocidos de inmobiliarias locales.
+    max_active_properties: int = 3
+    blocked_phone_numbers: str = (
+        "3772440937,3772563783,3772424090,3772529232,3772693232,"
+        "3772408181,3772430980,3772430983,3772440396,3772622231,3772504022"
+    )
+    # Para agregar números sin reemplazar los anteriores (separados por coma).
+    blocked_phone_extra_numbers: str = ""
     # Datos de la cuenta donde transferir (se muestran en la pantalla de pago).
     payment_alias: str = "libre.inmueble"
     payment_cbu: str = "4530000800012387560141"
@@ -102,6 +114,13 @@ class Settings(BaseSettings):
     @property
     def institutional_email_normalized(self) -> str:
         return self.institutional_email.strip().lower()
+
+    @property
+    def blocked_phone_numbers_set(self) -> set[str]:
+        from app.core.phones import normalize_phone
+
+        raw = f"{self.blocked_phone_numbers},{self.blocked_phone_extra_numbers}"
+        return {n for item in raw.split(",") if (n := normalize_phone(item))}
 
     @property
     def database_url_resolved(self) -> str:

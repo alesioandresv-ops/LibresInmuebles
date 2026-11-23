@@ -4,7 +4,8 @@ Marketplace de bienes raíces en la modalidad **Dueño Directo** para Paso de lo
 
 - **Web publicada**: <https://libres-inmuebles.vercel.app>
 - **API en producción**: <https://libreinmuebles-api.onrender.com>
-- **Estado**: 91 tests backend + 34 tests frontend en verde, build OK, desplegado en stack 100 % gratis (Render + Supabase + Vercel).
+- **Estado**: 137 tests backend + 53 tests frontend en verde, build OK, desplegado en stack 100 % gratis (Render + Supabase + Vercel).
+- **Política actual**: **publicar es gratis** para dueños directos (hasta 3 inmuebles vigentes). Solo el **destacado** es de pago.
 
 ---
 
@@ -17,7 +18,8 @@ Marketplace de bienes raíces en la modalidad **Dueño Directo** para Paso de lo
 | **Contacto directo** | Consultas internas entre interesado y dueño, con **chat de respuestas in-app** que se actualiza solo cada 10 s (experiencia en vivo sin recargar), además de email y WhatsApp del propietario (visible solo autenticado y si el dueño lo habilitó). |
 | **Moderación comunitaria** | Cualquier usuario autenticado puede **reportar** una publicación (sin duplicados, sin auto-reporte); el staff revisa la cola y puede cambiar el estado de la publicación. |
 | **Mis publicaciones** | CRUD completo del dueño: crear, editar, eliminar, cambiar estado (disponible / en negociación / finalizada) y gestionar la galería (subir fotos, marcar la principal). |
-| **Cuentas y seguridad** | Registro con rol **propietario** o **buscador**, declaración jurada de titularidad obligatoria para publicar, JWT, recuperación de contraseña por email. |
+| **Cuentas y seguridad** | Registro con rol **propietario** o **buscador**, **teléfono obligatorio**, declaración jurada de titularidad y pregunta sí/no sobre título o autorización (sin documentos), bloqueo de números de inmobiliarias, JWT y recuperación de contraseña por email. |
+| **Anti-duplicados** | Límite de 3 publicaciones vigentes por cuenta; rechazo de títulos repetidos del mismo dueño, WhatsApp compartido con otro dueño y fotos repetidas (hash SHA-256). |
 | **Herramientas legales** | Tres plantillas de contrato descargables en formato editable (.doc): alquiler de vivienda (Ley 27.551), alquiler temporal y boleto de compraventa, con aviso de carácter orientativo. |
 
 ### Roles
@@ -25,9 +27,16 @@ Marketplace de bienes raíces en la modalidad **Dueño Directo** para Paso de lo
 | Rol | Qué puede hacer |
 |---|---|
 | **Buscador** (visita autenticada) | Ver inmuebles, consultar al dueño, responder en el chat, reportar publicaciones. |
-| **Propietario** | Todo lo del buscador + publicar, gestionar sus inmuebles y consultas recibidas. |
+| **Propietario** | Todo lo del buscador + publicar gratis (hasta 3 vigentes), gestionar sus inmuebles y consultas recibidas. |
 | **Staff** (moderador) | Revisar y resolver reportes; cambiar el estado de cualquier publicación. |
 | **Anónimo** | Ver el feed y el detalle sin datos de contacto (anti-scraping). |
+
+### Monetización y control anti-inmobiliaria
+
+- **Publicar es gratis**: no hay pago ni verificación de transferencia para crear avisos. `publication_paid` y los pagos de publicación anteriores quedan solo como registro histórico (ya reembolsados), sin créditos.
+- **Destacado opcional**: se declara la transferencia en `/pagos`, el staff la verifica y el aviso aparece primero durante 30 días (`PAYMENT_FEATURED_PRICE_MONTHLY`).
+- **Dueño directo**: teléfono obligatorio, declaración jurada, pregunta sí/no sobre título o autorización (sin archivos) y bloqueo de números de inmobiliarias locales.
+- **Límites**: hasta 3 publicaciones vigentes por cuenta; se rechazan títulos repetidos del mismo dueño, WhatsApp compartido con otro dueño y fotos duplicadas.
 
 ---
 
@@ -50,7 +59,7 @@ Inmueble/
 │   │   ├── repositories/       #   consultas a la base de datos
 │   │   └── scripts/            #   utilidades: make_staff, setup_storage_bucket, smoke_prod
 │   ├── alembic/                # migraciones de esquema
-│   ├── tests/                  # pytest (91 tests, SQLite en memoria)
+│   ├── tests/                  # pytest (137 tests, SQLite en memoria)
 │   ├── requirements.txt
 │   ├── .env.example            # config de desarrollo
 │   └── .env.example.prod      # config de producción documentada
@@ -98,9 +107,9 @@ Seis tablas (detalle completo en `docs/ER.md`):
 
 | Tabla | Propósito |
 |---|---|
-| **User** | Cuenta con rol (`propietario`/`buscador`), declaración jurada anti-agencia, contacto (email, teléfono, WhatsApp). |
+| **User** | Cuenta con rol (`propietario`/`buscador`), declaración jurada anti-agencia, flag de título/autorización, contacto (email, teléfono obligatorio, WhatsApp). |
 | **Property** | Publicación: tipo, operación, estado, precio+moneda, barrio, superficie, ambientes, servicios, coordenadas y contacto del dueño. |
-| **PropertyImage** | Galería de la publicación con foto principal. |
+| **PropertyImage** | Galería de la publicación con foto principal y hash SHA-256 para detectar duplicados. |
 | **Report** | Reporte comunitario (motivo, estado `pendiente/revisado/rechazado`), único por usuario y publicación. |
 | **Inquiry** | Consulta de un interesado al dueño (mensaje, leído/no leído). |
 | **InquiryReply** | Respuestas dentro de una consulta: la base del chat in-app. |
@@ -202,8 +211,8 @@ npm run dev
 
 | Suite | Comando | Cobertura |
 |---|---|---|
-| Backend | `cd backend; .\.venv\Scripts\python -m pytest tests -q` | 91 tests: auth, propiedades, imágenes, búsqueda/filtros, consultas + respuestas, reportes, moderación, legales, storage, reset de contraseña, configuración. |
-| Frontend | `cd frontend; npm test` | 34 tests Vitest (client HTTP, catálogos/formateo, plantilla WhatsApp, rutas protegidas). |
+| Backend | `cd backend; .\.venv\Scripts\python -m pytest tests -q` | 137 tests: auth, propiedades, imágenes, búsqueda/filtros, consultas + respuestas, reportes, moderación, legales, storage, reset de contraseña, configuración, política de dueño directo. |
+| Frontend | `cd frontend; npm test` | 53 tests Vitest (client HTTP, catálogos/formateo, plantilla WhatsApp, rutas protegidas, registro, publicación). |
 | Build | `cd frontend; npm run build` | Compilación de producción en `dist/`. |
 | Smoke prod | `PYTHONUTF8=1; ` `SMOKE_API_URL=https://libreinmuebles-api.onrender.com` `python -m app.scripts.smoke_prod` | Health, feed y detalle contra el backend publicado. |
 
@@ -230,6 +239,7 @@ Notas operativas:
 - **Conectividad a Postgres**: usar siempre el *session pooler* (IPv4). El host directo `db.<ref>.supabase.co` es IPv6-only e inalcanzable desde Render; `config.py` lo detecta y lo advierte en el log.
 - **Cold start**: el plan free de Render pone la instancia en reposo tras ~15 min sin tráfico; la primera solicitud tarda 40-60 s. Un monitor de UptimeRobot sobre `GET /health` (cada 5 min) la mantiene activa.
 - **Moderadores**: otorgar rol de staff con `python -m app.scripts.make_staff <email>` (o declarando `STAFF_EMAILS`).
+- **Correo transaccional**: SMTP cargado en Render → Environment (Brevo). Con `SMTP_HOST` vacío los correos solo se loguean (`[EMAIL DEV]`); las credenciales nunca se versionan.
 
 ---
 

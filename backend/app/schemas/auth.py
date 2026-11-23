@@ -17,6 +17,7 @@ class UserOut(BaseModel):
     whatsapp: str | None = None
     role: UserRole
     declaration_titular: bool
+    has_title_or_authorization: bool = False
     is_active: bool
     is_staff: bool = False
     created_at: datetime
@@ -39,6 +40,7 @@ class UserRegister(BaseModel):
     whatsapp: PhoneStr = None
     role: UserRole = UserRole.SEEKER
     declaration_titular: bool | None = None
+    has_title_or_authorization: bool | None = None
 
     @field_validator("password")
     @classmethod
@@ -55,6 +57,7 @@ class UserLogin(BaseModel):
 
 class BecomeOwnerRequest(BaseModel):
     declaration_titular: bool
+    has_title_or_authorization: bool
 
     @field_validator("declaration_titular")
     @classmethod
@@ -62,6 +65,15 @@ class BecomeOwnerRequest(BaseModel):
         if not value:
             raise ValueError(
                 "Para publicar tenés que declarar que sos titular o poseedor directo del inmueble."
+            )
+        return value
+
+    @field_validator("has_title_or_authorization")
+    @classmethod
+    def _must_have_title(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError(
+                "Sin título de propiedad o autorización para ofrecer el inmueble no podés publicar."
             )
         return value
 

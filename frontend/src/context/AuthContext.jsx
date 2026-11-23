@@ -61,8 +61,8 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
-  const becomeOwner = useCallback(async (declarationTitular = true) => {
-    const updated = await apiBecomeOwner(declarationTitular);
+  const becomeOwner = useCallback(async (declarationTitular = false, hasTitleOrAuthorization = false) => {
+    const updated = await apiBecomeOwner(declarationTitular, hasTitleOrAuthorization);
     setUser(updated);
     return updated;
   }, []);

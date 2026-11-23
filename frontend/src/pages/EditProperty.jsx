@@ -320,12 +320,37 @@ export default function EditProperty() {
             </select>
           </div>
           <div className="sm:col-span-2">
-            <label className={labelCls}>Título</label>
-            <input className={inputCls} value={form.title} onChange={set("title")} maxLength={200} />
+            <label className={labelCls} htmlFor="edit-title">
+              Título
+            </label>
+            <input
+              id="edit-title"
+              className={inputCls}
+              value={form.title}
+              onChange={set("title")}
+              maxLength={200}
+              placeholder="Ej.: Departamento 2 ambientes en alquiler — Centro"
+            />
+            <p className="mt-1 text-xs text-gray-500">
+              Ejemplos: «Casa 3 dormitorios en venta — Barrio 508» · «Terreno 200 m² en venta — Las Carmelitas».
+            </p>
           </div>
           <div className="sm:col-span-2">
-            <label className={labelCls}>Descripción</label>
-            <textarea className={inputCls} rows={4} value={form.description} onChange={set("description")} />
+            <label className={labelCls} htmlFor="edit-description">
+              Descripción
+            </label>
+            <textarea
+              id="edit-description"
+              className={inputCls}
+              rows={4}
+              value={form.description}
+              onChange={set("description")}
+              placeholder="Ej.: Departamento luminoso de 2 ambientes, cocina con termotanque y baño completo. A metros de la plaza, zona tranquila. Consultas por WhatsApp."
+            />
+            <p className="mt-1 text-xs text-gray-500">
+              Contá ambientes, superficie, servicios, estado y zona. Ej.: «Casa con patio y cochera, sin comisión ni
+              depósito, contrato con escribano».
+            </p>
           </div>
           <div>
             <label className={labelCls}>Barrio</label>

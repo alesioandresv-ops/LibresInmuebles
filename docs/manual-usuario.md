@@ -35,8 +35,11 @@ Tu rol se asigna al registrarte (podés elegir Propietario o Buscador). Un mismo
 
 ### Crear cuenta
 1. Desde la portada, hacé clic en **"Crear cuenta gratis"** o en **"Registrate"**.
-2. Completá los datos: nombre, apellido, email, teléfono (opcional), contraseña y seleccioná tu rol (**Propietario** o **Buscador**).
-3. Aceptá el envío y tu cuenta se crea automáticamente. Quedás logueado al instante.
+2. Completá los datos: nombre, apellido, email, **teléfono (obligatorio)**, contraseña y seleccioná tu rol (**Propietario** o **Buscador**). El WhatsApp es opcional.
+3. Si elegiste **Propietario**, aceptá la declaración de dueño directo y respondé **Sí** a «¿Poseés título de propiedad y/o autorización para ofrecer el inmueble?». No hace falta subir documentos: es una declaración. Si respondés **No**, no vas a poder publicar.
+4. Tu cuenta se crea automáticamente. Quedás logueado al instante.
+
+> Los números de inmobiliarias locales conocidas se rechazan al registrarse. Es una medida para preservar el espíritu "dueño directo" de la plataforma.
 
 ### Iniciar sesión
 1. Hacé clic en **"Ingresar"** (arriba a la derecha).
@@ -108,14 +111,24 @@ Cualquier usuario logueado puede reportar una publicación que considere inaprop
 
 ## 7. Publicar inmuebles (solo propietarios)
 
-Si tu rol es **Propietario**, podés crear nuevas publicaciones desde **"Publicar"** (enlace superior).
+Si tu rol es **Propietario**, podés crear nuevas publicaciones desde **"Publicar"** (enlace superior). **Publicar es gratis**: no hay que declarar ni verificar ningún pago. Podés tener hasta **3 inmuebles vigentes** por cuenta (para publicar otro, marcá uno como vendido, alquilado o finalizado).
 
 ### Crear una publicación
 1. Ingresá a **Publicar** (`/publicar`).
-2. Completá los campos obligatorios: **Título**, **Operación**, **Tipo**, **Barrio**, **Moneda**, **Precio**, **Dormitorios**, **Baños**, **Superficie (m²)**.
-3. Agregá información útil: **Dirección**, **Expensas**, **Descripción**, **Servicios** (marcá los que tiene).
-4. Podés marcar **"Permitir contacto por WhatsApp"** (usa el teléfono de tu perfil).
-5. Guardá la publicación. Quedará visible en el listado (estado **Disponible** por defecto).
+2. Elegí **Operación** y **Tipo**, y completá los datos del inmueble. Los campos **Título** y **Descripción** muestran ejemplos listos para copiar y adaptar: no hace falta borrar y reescribir desde cero.
+3. Completá los campos obligatorios: **Título**, **Barrio**, **Moneda**, **Precio**, **Dormitorios**, **Baños**, **Superficie (m²)**.
+4. Agregá información útil: **Dirección**, **Expensas**, **Descripción**, **Servicios** (marcá los que tiene) y las **Fotos**.
+5. Podés marcar **"Permitir contacto por WhatsApp"** (usa el teléfono de tu perfil o el que cargues en la publicación).
+6. Guardá la publicación. Queda **pendiente de aprobación**: el equipo revisa el contenido antes de mostrarla en el listado. Si es rechazada, podés corregirla y volver a enviarla sin costo.
+
+### Publicaciones duplicadas
+Para mantener el listado limpio se rechazan automáticamente:
+- Un **título repetido** en tus propias publicaciones vigentes.
+- Un **WhatsApp que ya aparece** en la publicación vigente de otro dueño.
+- **Fotos repetidas** (mismo archivo) que ya estén en otra publicación vigente.
+
+### Destacado (opcional, de pago)
+Si querés que tu aviso aparezca primero, podés contratar el **destacado por 30 días** desde **"Destacados"** (`/pagos`). Declarás la transferencia, el equipo la verifica y el aviso se destaca. **No es necesario para publicar ni para que se vea tu inmueble.**
 
 ### Gestionar mis publicaciones
 Desde **"Mis inmuebles"** (`/mis-inmuebles`) podés:
@@ -203,6 +216,9 @@ Si tu usuario tiene permisos de **staff**, aparece un acceso a **"Moderación"**
 | **Consulta enviada** | Aparece confirmación: "Consulta enviada. El dueño la va a recibir en Mis mensajes". | Podés ir directo a Mis mensajes. |
 | **Reporte enviado** | Mensaje de agradecimiento. | El equipo lo revisará. |
 | **Pestaña oculta** | El polling de mensajes pausa automáticamente. | Al volver a la pestaña, se actualiza solo. |
+| **Límite de 3 alcanzado** | "Podés tener hasta 3 publicaciones vigentes…" | Marcá una como vendida, alquilada o finalizada. |
+| **Título/WhatsApp/foto duplicada** | "Ya tenés una publicación vigente con ese mismo título" o aviso similar. | Usá un título diferente, tu propio WhatsApp y fotos nuevas. |
+| **Número de inmobiliaria** | "Ese número pertenece a una inmobiliaria". | Usá el teléfono del dueño directo. |
 
 ## 11. Accesibilidad y consejos prácticos
 
@@ -218,10 +234,10 @@ Si tu usuario tiene permisos de **staff**, aparece un acceso a **"Moderación"**
 No. Podés navegar y ver listados/fichas sin cuenta. Para contactar sí necesitás estar logueado.
 
 **¿Es gratis?**
-Sí. LibreInmuebles es 100% gratis para buscar, publicar y contactar.
+Sí: registrar, buscar, contactar y **publicar hasta 3 inmuebles** es gratis. El **destacado** (aparecer primero durante 30 días) es opcional y de pago.
 
 **¿Puedo publicar si soy buscador?**
-Tu rol lo elegiste al registrarte. Podés tener rol "Propietario" para publicar. Si ya tenés cuenta buscador y querés publicar, podés crear otra cuenta con rol propietario o contactar al equipo si necesitás cambio de rol.
+Sí. Desde **Publicar** vas a ver una pantalla para activar tu perfil de Dueño Directo: aceptás la declaración y respondés **Sí** a la pregunta sobre título/autorización. No necesitás crear otra cuenta.
 
 **¿Qué pasa si me escriben por WhatsApp?**
 Si el dueño habilitó WhatsApp, vas a abrir un chat directo con él, con un mensaje prearmado sobre esa propiedad.
@@ -238,6 +254,8 @@ Para reportar errores, sugerencias o problemas técnicos:
 - Desde la app podés usar **Reportar publicación** para casos de contenido.
 - Para problemas generales, podés contactar al equipo de desarrollo/documentación del proyecto.
 
-**Versión del manual:** Octubre 2026  
-**Plataforma:** LibreInmuebles (web)  
+**Versión del manual:** Noviembre 2026
+
+**Plataforma:** LibreInmuebles (web)
+
 **URL oficial:** [https://libres-inmuebles.vercel.app/](https://libres-inmuebles.vercel.app/)

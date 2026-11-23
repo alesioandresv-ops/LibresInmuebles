@@ -18,6 +18,7 @@ const initialState = {
   whatsapp: "",
   role: "buscador",
   declaration_titular: false,
+  has_title_or_authorization: false,
 };
 
 const inputCls =
@@ -48,14 +49,16 @@ export default function Register() {
     };
   }, [form.email, form.password]);
 
+  const isOwner = form.role === "propietario";
   const acceptedDeclaration = form.declaration_titular;
   const canSubmit =
-    acceptedDeclaration &&
     acceptedTerms &&
     validation.emailValid &&
     validation.passwordValid &&
     form.first_name.trim().length > 0 &&
-    form.last_name.trim().length > 0;
+    form.last_name.trim().length > 0 &&
+    form.phone.trim().length > 0 &&
+    (!isOwner || (acceptedDeclaration && form.has_title_or_authorization));
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -67,8 +70,10 @@ export default function Register() {
         email: form.email.trim(),
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
-        phone: form.phone.trim() || null,
+        phone: form.phone.trim(),
         whatsapp: form.whatsapp.trim() || null,
+        declaration_titular: isOwner ? acceptedDeclaration : false,
+        has_title_or_authorization: isOwner ? form.has_title_or_authorization : false,
       });
       navigate(location.state?.from ?? "/", { replace: true });
     } catch (err) {
@@ -92,18 +97,39 @@ export default function Register() {
       <form onSubmit={handleSubmit} className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Nombre</label>
-            <input required maxLength={100} value={form.first_name} onChange={set("first_name")} className={inputCls} />
+            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="first_name">
+              Nombre
+            </label>
+            <input
+              id="first_name"
+              required
+              maxLength={100}
+              value={form.first_name}
+              onChange={set("first_name")}
+              className={inputCls}
+            />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Apellido</label>
-            <input required maxLength={100} value={form.last_name} onChange={set("last_name")} className={inputCls} />
+            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="last_name">
+              Apellido
+            </label>
+            <input
+              id="last_name"
+              required
+              maxLength={100}
+              value={form.last_name}
+              onChange={set("last_name")}
+              className={inputCls}
+            />
           </div>
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+          <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="email">
+            Email
+          </label>
           <input
+            id="email"
             type="email"
             required
             value={form.email}
@@ -120,10 +146,11 @@ export default function Register() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="password">
             Contraseña (mínimo {MIN_PASSWORD} caracteres)
           </label>
           <input
+            id="password"
             type="password"
             required
             minLength={MIN_PASSWORD}
@@ -138,48 +165,115 @@ export default function Register() {
 
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Teléfono (opcional)</label>
-            <input value={form.phone} onChange={set("phone")} className={inputCls} />
+            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="phone">
+              Teléfono (obligatorio)
+            </label>
+            <input
+              id="phone"
+              required
+              value={form.phone}
+              onChange={set("phone")}
+              className={inputCls}
+              placeholder="Ej.: 3772 123456"
+            />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">WhatsApp (opcional)</label>
-            <input value={form.whatsapp} onChange={set("whatsapp")} className={inputCls} />
+            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="whatsapp">
+              WhatsApp (opcional)
+            </label>
+            <input
+              id="whatsapp"
+              value={form.whatsapp}
+              onChange={set("whatsapp")}
+              className={inputCls}
+              placeholder="Si no lo completás, usamos el teléfono"
+            />
           </div>
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Quiero…</label>
-          <select value={form.role} onChange={set("role")} className={inputCls}>
+          <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="role">
+            Quiero…
+          </label>
+          <select id="role" value={form.role} onChange={set("role")} className={inputCls}>
             <option value="buscador">Buscar un inmueble (alquilar o comprar)</option>
             <option value="propietario">Publicar mi inmueble como dueño directo</option>
           </select>
         </div>
 
         <div className="space-y-3">
+          {isOwner && (
+            <>
+              <label
+                htmlFor="declaration_titular"
+                className={`flex items-start gap-3 text-sm rounded-md border p-3 cursor-pointer transition ${
+                  acceptedDeclaration ? "border-brand-200 bg-brand-50" : "border-gray-200 hover:border-brand-300"
+                }`}
+              >
+                <input
+                  id="declaration_titular"
+                  type="checkbox"
+                  checked={acceptedDeclaration}
+                  onChange={(e) => setForm((f) => ({ ...f, declaration_titular: e.target.checked }))}
+                  className="mt-0.5 w-4 h-4 text-brand-600"
+                />
+                <span>
+                  Declaro bajo juramento que soy <strong>titular o poseedor directo</strong> de los inmuebles que
+                  publique en la plataforma y que <strong>no</strong> soy intermediario ni agencia inmobiliaria.
+                </span>
+              </label>
+              {!acceptedDeclaration && (
+                <p className="mt-1 text-xs text-amber-700">
+                  Aceptá la declaración para habilitar el botón «Crear cuenta».
+                </p>
+              )}
+
+              <div className="rounded-md border border-gray-200 p-3">
+                <p className="text-sm font-medium text-gray-800 mb-2">
+                  ¿Poseés título de propiedad y/o autorización para ofrecer el inmueble?
+                </p>
+                <p className="text-xs text-gray-500 mb-2">
+                  No hace falta subir ningún documento. Es una declaración: sin título o autorización no podés publicar.
+                </p>
+                <div className="flex gap-4">
+                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                    <input
+                      type="radio"
+                      name="titulo_autorizacion"
+                      value="si"
+                      checked={form.has_title_or_authorization === true}
+                      onChange={() => setForm((f) => ({ ...f, has_title_or_authorization: true }))}
+                      className="w-4 h-4 text-brand-600"
+                    />
+                    Sí
+                  </label>
+                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                    <input
+                      type="radio"
+                      name="titulo_autorizacion"
+                      value="no"
+                      checked={form.has_title_or_authorization === false}
+                      onChange={() => setForm((f) => ({ ...f, has_title_or_authorization: false }))}
+                      className="w-4 h-4 text-brand-600"
+                    />
+                    No
+                  </label>
+                </div>
+                {isOwner && form.has_title_or_authorization === false && (
+                  <p className="mt-2 text-xs text-red-600">
+                    Sin título de propiedad o autorización no podés publicar. Elegí «Buscar un inmueble» o respondé «Sí» si
+                    hacés la oferta por cuenta propia del dueño.
+                  </p>
+                )}
+              </div>
+            </>
+          )}
           <label
-            className={`flex items-start gap-3 text-sm rounded-md border p-3 cursor-pointer transition ${
-              acceptedDeclaration ? "border-brand-200 bg-brand-50" : "border-gray-200 hover:border-brand-300"
-            }`}
+            htmlFor="accepted_terms"
+            className="flex items-start gap-3 text-sm rounded-md border border-gray-200 p-3 cursor-pointer hover:border-brand-300 transition"
           >
             <input
-              type="checkbox"
-              required
-              checked={form.declaration_titular}
-              onChange={(e) => setForm((f) => ({ ...f, declaration_titular: e.target.checked }))}
-              className="mt-0.5 w-4 h-4 text-brand-600"
-            />
-            <span>
-              Declaro bajo juramento que soy <strong>titular o poseedor directo</strong> de los inmuebles que publique
-              en la plataforma y que <strong>no</strong> soy intermediario ni agencia inmobiliaria.
-            </span>
-          </label>
-          {!acceptedDeclaration && (
-            <p className="mt-1 text-xs text-amber-700">
-              Aceptá la declaración para habilitar el botón «Crear cuenta».
-            </p>
-          )}
-          <label className="flex items-start gap-3 text-sm rounded-md border border-gray-200 p-3 cursor-pointer hover:border-brand-300 transition">
-            <input
+              id="accepted_terms"
               type="checkbox"
               required
               checked={acceptedTerms}
@@ -213,7 +307,8 @@ export default function Register() {
           {submitting ? "Creando cuenta…" : "Crear cuenta"}
         </button>
         <p className="text-xs text-gray-400 text-center">
-          El botón se habilita cuando aceptes los Términos y Condiciones, la declaración y todos los datos sean válidos.
+          Publicar es gratis y solo para dueños directos. El botón se habilita cuando completes los datos, aceptes los
+          Términos y, si elegiste publicar, la declaración de titularidad.
         </p>
       </form>
     </div>

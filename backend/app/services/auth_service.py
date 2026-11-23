@@ -24,10 +24,26 @@ class AuthService:
         self.repo = UserRepository(db)
 
     def register(self, data: UserRegister) -> User:
+        if not data.phone or not data.phone.strip():
+            raise BadRequestError("El teléfono es obligatorio para registrarse.")
         if data.role == UserRole.OWNER and not data.declaration_titular:
             raise BadRequestError(
                 "Para registrarte como Dueño Directo debés declarar que sos titular o poseedor directo del inmueble "
                 "(no intermediario inmobiliario)."
+            )
+        if data.role == UserRole.OWNER and not data.has_title_or_authorization:
+            raise BadRequestError(
+                "Para publicar necesitás poseer el título de propiedad o una autorización "
+                "para ofrecer el inmueble."
+            )
+        # Los números de inmobiliarias locales quedan fuera de la plataforma.
+        settings = get_settings()
+        forbidden = settings.blocked_phone_numbers_set
+        from app.core.phones import normalize_phone
+
+        if normalize_phone(data.phone) in forbidden or normalize_phone(data.whatsapp) in forbidden:
+            raise BadRequestError(
+                "Ese número pertenece a una inmobiliaria. LibreInmuebles es solo para dueños directos."
             )
         if self.repo.get_by_email(data.email) is not None:
             raise ConflictError("Ya existe un usuario con ese email.")
@@ -39,7 +55,10 @@ class AuthService:
                 last_name=data.last_name,
                 role=data.role,
                 declaration_titular=bool(data.declaration_titular),
-                is_staff=data.email in get_settings().staff_emails_list,
+                has_title_or_authorization=(
+                    bool(data.has_title_or_authorization) if data.role == UserRole.OWNER else False
+                ),
+                is_staff=data.email in settings.staff_emails_list,
                 phone=data.phone,
                 whatsapp=data.whatsapp,
             )
@@ -47,7 +66,7 @@ class AuthService:
             self.db.rollback()
             raise ConflictError("Ya existe un usuario con ese email.")
 
-    def become_owner(self, user: User, declaration_titular: bool) -> User:
+    def become_owner(self, user: User, declaration_titular: bool, has_title_or_authorization: bool) -> User:
         """Habilita el perfil de Dueño Directo a una cuenta ya creada (ej. buscador).
 
         No cambia el rol de staff: un moderador conserva sus permisos y además puede publicar.
@@ -56,8 +75,13 @@ class AuthService:
             raise BadRequestError(
                 "Para publicar tenés que declarar que sos titular o poseedor directo del inmueble."
             )
+        if not has_title_or_authorization:
+            raise BadRequestError(
+                "Sin título de propiedad o autorización para ofrecer el inmueble no podés publicar."
+            )
         user.role = UserRole.OWNER
         user.declaration_titular = True
+        user.has_title_or_authorization = True
         self.db.commit()
         self.db.refresh(user)
         return user

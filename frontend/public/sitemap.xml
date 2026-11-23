@@ -6,8 +6,23 @@
     <priority>1.0</priority>
   </url>
   <url>
+    <loc>https://libres-inmuebles.vercel.app/registro</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://libres-inmuebles.vercel.app/legal</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://libres-inmuebles.vercel.app/terminos</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.2</priority>
+  </url>
+  <url>
+    <loc>https://libres-inmuebles.vercel.app/privacidad</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.2</priority>
   </url>
 </urlset>

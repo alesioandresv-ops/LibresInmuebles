@@ -23,9 +23,10 @@ from app.models.enums import PaymentKind, PaymentStatus
 class Payment(Base):
     """Pago por transferencia (alias/CBU), confirmado manualmente por staff.
 
-    - kind=PUBLICATION: pago único que habilita UNA publicación (crédito; al crear la
-      propiedad se le asigna property_id).
-    - kind=FEATURED: pago mensual que activa/renueva el destacado de una propiedad.
+    - kind=PUBLICATION: registro HISTÓRICO de cobros anteriores (ya reembolsados).
+      No habilita publicaciones ni genera créditos: publicar es gratis.
+    - kind=FEATURED: pago mensual que activa/renueva el destacado de una propiedad
+      (único concepto payable vigente).
     """
 
     __tablename__ = "payments"

@@ -125,7 +125,7 @@ export default function Navbar() {
           )}
           {isOwner && (
             <NavLink to="/pagos" className={({ isActive }) => (isActive ? linkActive : linkBase)}>
-              Pagos
+              Destacados
             </NavLink>
           )}
           {isStaff && (
@@ -220,7 +220,7 @@ export default function Navbar() {
             )}
             {isOwner && (
               <NavLink to="/pagos" onClick={() => setOpen(false)} className="rounded-md px-3 py-2.5 text-sm font-medium hover:bg-brand-50">
-                Pagos
+                Destacados
               </NavLink>
             )}
             {isStaff && (

@@ -104,23 +104,22 @@ class PaymentService:
         if approve:
             if payment.property_id is not None:
                 prop = self.db.get(Property, payment.property_id)
-                if prop is not None:
-                    if payment.kind == PaymentKind.PUBLICATION:
-                        prop.publication_paid = True
-                    else:
-                        # Renovación: si sigue vigente, se suma un mes desde la fecha actual.
-                        base = prop.featured_until
-                        now = datetime.now(timezone.utc)
-                        if base is not None:
-                            # SQLite puede devolver datetimes naive: normalizar a aware.
-                            if base.tzinfo is None:
-                                base = base.replace(tzinfo=timezone.utc)
-                            if base > now:
-                                prop.featured_until = base + timedelta(days=FEATURED_DAYS)
-                            else:
-                                prop.featured_until = now + timedelta(days=FEATURED_DAYS)
+                # Solo el destacado tiene efecto operativo. Los pagos de
+                # publicación son registro histórico y no modifican la propiedad.
+                if prop is not None and payment.kind == PaymentKind.FEATURED:
+                    # Renovación: si sigue vigente, se suma un mes desde la fecha actual.
+                    base = prop.featured_until
+                    now = datetime.now(timezone.utc)
+                    if base is not None:
+                        # SQLite puede devolver datetimes naive: normalizar a aware.
+                        if base.tzinfo is None:
+                            base = base.replace(tzinfo=timezone.utc)
+                        if base > now:
+                            prop.featured_until = base + timedelta(days=FEATURED_DAYS)
                         else:
                             prop.featured_until = now + timedelta(days=FEATURED_DAYS)
+                    else:
+                        prop.featured_until = now + timedelta(days=FEATURED_DAYS)
 
         self.db.commit()
         self.db.refresh(payment)

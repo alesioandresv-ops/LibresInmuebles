@@ -16,6 +16,7 @@ OWNER = {
     "last_name": "Perez",
     "role": "propietario",
     "declaration_titular": True,
+    "has_title_or_authorization": True,
     "phone": "3782456789",
 }
 SEEKER = {
@@ -25,6 +26,8 @@ SEEKER = {
     "last_name": "Lopez",
     "role": "buscador",
     "declaration_titular": True,
+    "has_title_or_authorization": True,
+    "phone": "3782456789",
 }
 STAFF = {
     "email": "staff_mod@example.com",
@@ -33,6 +36,8 @@ STAFF = {
     "last_name": "Radora",
     "role": "buscador",
     "declaration_titular": True,
+    "has_title_or_authorization": True,
+    "phone": "3782456789",
 }
 
 PROP = {
@@ -78,8 +83,8 @@ def register(client: TestClient, payload: dict) -> str:
     return resp.json()["access_token"]
 
 
-def create_property(client: TestClient, token: str) -> int:
-    resp = client.post("/properties", json=PROP, headers={"Authorization": f"Bearer {token}"})
+def create_property(client: TestClient, token: str, payload: dict | None = None) -> int:
+    resp = client.post("/properties", json=payload or PROP, headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 201, resp.text
     return resp.json()["id"]
 
@@ -131,7 +136,7 @@ def test_moderation_requires_staff(client, tmp_path):
 
 def test_staff_lists_report_queue(client, tmp_path):
     owner_token, seeker_token, staff_token, prop_id, report_id = seed_report(client, tmp_path)
-    prop_id2 = create_property(client, owner_token)
+    prop_id2 = create_property(client, owner_token, dict(PROP, title="Departamento sobre Av. Mitre"))
     create_report(client, seeker_token, prop_id2)
 
     resp = client.get("/moderation/reports?status=pendiente", headers={"Authorization": f"Bearer {staff_token}"})
@@ -139,7 +144,7 @@ def test_staff_lists_report_queue(client, tmp_path):
     body = resp.json()
     assert body["total"] == 2
     first = body["items"][0]
-    assert first["property_title"] == PROP["title"]
+    assert first["property_title"] in (PROP["title"], "Departamento sobre Av. Mitre")
     assert first["property_owner_name"] == "Juan Perez"
     assert first["reporter_email"] == SEEKER["email"]
     assert first["status"] == "pendiente"

@@ -1,4 +1,4 @@
-"""Monetización: gate de publicación por pago, destacados y panel de pagos staff."""
+"""Monetización: publicar es gratis; el destacado sigue siendo pago verificado por staff."""
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -20,6 +20,8 @@ OWNER = {
     "last_name": "Perez",
     "role": "propietario",
     "declaration_titular": True,
+    "has_title_or_authorization": True,
+    "phone": "3782456789",
 }
 STAFF = {
     "email": "staff_pay@example.com",
@@ -28,6 +30,8 @@ STAFF = {
     "last_name": "Radora",
     "role": "buscador",
     "declaration_titular": True,
+    "has_title_or_authorization": True,
+    "phone": "3782456789",
 }
 SEEKER = {
     "email": "tercero_pay@example.com",
@@ -36,6 +40,8 @@ SEEKER = {
     "last_name": "Cualquiera",
     "role": "buscador",
     "declaration_titular": True,
+    "has_title_or_authorization": True,
+    "phone": "3782456789",
 }
 
 PROP = {
@@ -146,15 +152,15 @@ def test_payment_config_public(client):
     assert Decimal(body["featured_price_monthly"]) == Decimal("50000")
 
 
-def test_cannot_publish_without_payment(client):
+def test_publishing_is_free_without_any_payment(client):
     token = register(client[0], OWNER)
     resp = client[0].post("/properties", json=PROP, headers=auth(token))
-    assert resp.status_code == 402
-    assert "pago" in resp.json()["detail"].lower()
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["publication_paid"] is False
 
 
-def test_pending_payment_does_not_enable_publishing(client):
-    c, TestSession = client
+def test_legacy_publication_payment_does_not_gate_publishing(client):
+    c, _TestSession = client
     token = register(c, OWNER)
     resp = c.post(
         "/payments",
@@ -167,16 +173,15 @@ def test_pending_payment_does_not_enable_publishing(client):
     assert Decimal(payment["amount"]) == Decimal("30000")
     assert payment["property_id"] is None
 
-    # Sigue sin poder publicar: el pago está pendiente, no aprobado.
+    # El pago pendiente ya no bloquea: publicar es gratis.
     resp = c.post("/properties", json=PROP, headers=auth(token))
-    assert resp.status_code == 402
+    assert resp.status_code == 201, resp.text
 
-    # No permite declarar otro crédito de publicación mientras hay uno abierto.
     dup = c.post("/payments", json={"kind": "publicacion", "reference": "TRF-567890"}, headers=auth(token))
     assert dup.status_code == 409
 
 
-def test_full_publish_flow_after_approved_payment(client):
+def test_publishing_does_not_consume_legacy_credit(client):
     c, TestSession = client
     token = register(c, OWNER)
 
@@ -185,24 +190,29 @@ def test_full_publish_flow_after_approved_payment(client):
 
     resp = c.post("/properties", json=PROP, headers=auth(token))
     assert resp.status_code == 201, resp.text
-    prop = resp.json()
-    assert prop["publication_paid"] is True
+    assert resp.json()["publication_paid"] is False
 
-    # El crédito quedó consumido: no puede publicar otra sin pagar de nuevo.
+    db = TestSession()
+    try:
+        credit = db.query(Payment).filter(Payment.reference == "TRF-009999").one()
+        assert credit.property_id is None  # el crédito histórico queda intacto
+    finally:
+        db.close()
+
+    # Sin pagar de nuevo puede publicar hasta el límite de 3.
     resp = c.post("/properties", json=dict(PROP, title="Segunda publicación distinta"), headers=auth(token))
-    assert resp.status_code == 402
+    assert resp.status_code == 201, resp.text
 
 
-def test_rejected_payment_never_enables_publishing(client):
+def test_rejected_legacy_payment_does_not_block_publishing(client):
     c, TestSession = client
     token = register(c, OWNER)
     c.post("/payments", json={"kind": "publicacion", "reference": "TRF-000001"}, headers=auth(token))
     review_payment_api(c, TestSession, last_payment_id(TestSession), approve=False)
 
     resp = c.post("/properties", json=PROP, headers=auth(token))
-    assert resp.status_code == 402
+    assert resp.status_code == 201, resp.text
 
-    # Rechazado libera el cupo: puede declarar otro pago.
     resp = c.post("/payments", json={"kind": "publicacion", "reference": "TRF-000002"}, headers=auth(token))
     assert resp.status_code == 201
 
@@ -211,9 +221,7 @@ def test_featured_flow_monthly(client):
     c, TestSession = client
     token = register(c, OWNER)
 
-    # Publica con crédito aprobado.
-    c.post("/payments", json={"kind": "publicacion", "reference": "TRF-100000"}, headers=auth(token))
-    review_payment_api(c, TestSession, last_payment_id(TestSession))
+    # Publicar es gratis; el destacado se paga aparte.
     prop = c.post("/properties", json=PROP, headers=auth(token)).json()
 
     # Declara y staff aprueba el destacado.
@@ -251,8 +259,6 @@ def test_featured_payment_requires_own_property(client):
     owner_token = register(c, OWNER)
     seeker_token = register(c, SEEKER)
 
-    c.post("/payments", json={"kind": "publicacion", "reference": "TRF-400000"}, headers=auth(owner_token))
-    review_payment_api(c, TestSession, last_payment_id(TestSession))
     prop = c.post("/properties", json=PROP, headers=auth(owner_token)).json()
 
     resp = c.post(
@@ -303,8 +309,6 @@ def test_staff_payment_queue_and_review(client):
 def test_staff_sees_property_title_in_queue(client):
     c, TestSession = client
     token = register(c, OWNER)
-    c.post("/payments", json={"kind": "publicacion", "reference": "TRF-600000"}, headers=auth(token))
-    review_payment_api(c, TestSession, last_payment_id(TestSession))
     prop = c.post("/properties", json=PROP, headers=auth(token)).json()
 
     c.post(

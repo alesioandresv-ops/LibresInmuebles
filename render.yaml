@@ -34,18 +34,8 @@ services:
         value: properties
       - key: STAFF_EMAILS
         sync: false
-      - key: SMTP_HOST
-        value: ""
-      - key: SMTP_PORT
-        value: "587"
-      - key: SMTP_USER
-        value: ""
-      - key: SMTP_PASSWORD
-        value: ""
-      - key: SMTP_FROM
-        value: "LibreInmuebles <no-reply@libreinmuebles.com.ar>"
-      - key: SMTP_TLS
-        value: "true"
+      # SMTP se configura manualmente en Render → Environment (no se versiona).
+      # Render preserva las variables existentes aunque no figuren en el Blueprint.
       - key: RATE_LIMIT_ENABLED
         value: "true"
       - key: RATE_LIMIT_LOGIN_PER_MINUTE
@@ -54,3 +44,14 @@ services:
         value: "5"
       - key: LOG_LEVEL
         value: INFO
+      # Publicar es gratis. La variable queda en false por compatibilidad;
+      # ya no habilita ni bloquea la creación de publicaciones.
+      - key: PAYMENTS_REQUIRED
+        value: "false"
+      - key: PUBLICATION_REVIEW_REQUIRED
+        value: "true"
+      - key: MAX_ACTIVE_PROPERTIES
+        value: "3"
+      # Números extra de inmobiliarias a bloquear (la lista base vive en config.py).
+      - key: BLOCKED_PHONE_EXTRA_NUMBERS
+        value: ""

@@ -59,6 +59,19 @@ beforeEach(() => {
 });
 
 describe("Publish", () => {
+  it("informa que publicar es gratis y muestra ejemplos para título y descripción", () => {
+    render(<Publish />);
+    expect(screen.getByText(/Publicar es gratis/)).toBeInTheDocument();
+    expect(screen.queryByText(/pago único por propiedad/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Venta"));
+    fireEvent.click(screen.getByText("Casa"));
+    fireEvent.click(screen.getByText("Continuar →"));
+
+    expect(screen.getByPlaceholderText(/Departamento 2 ambientes en alquiler/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Departamento luminoso de 2 ambientes/)).toBeInTheDocument();
+  });
+
   it("deja agregar fotos en su propio paso y las sube al publicar", async () => {
     createProperty.mockResolvedValue({ id: 99 });
     uploadImage.mockResolvedValue({ id: 1 });

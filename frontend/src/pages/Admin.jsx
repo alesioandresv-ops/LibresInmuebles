@@ -9,7 +9,7 @@ import usePageTitle from "../hooks/usePageTitle.js";
 
 const TABS = [
   { key: "publicaciones", label: "Publicaciones" },
-  { key: "pagos", label: "Pagos" },
+  { key: "pagos", label: "Destacados" },
   { key: "reportes", label: "Reportes" },
 ];
 
@@ -41,7 +41,7 @@ export default function Admin() {
   const cards = overview
     ? [
         { label: "Publicaciones por aprobar", value: overview.pending_publications, key: "publicaciones" },
-        { label: "Pagos por verificar", value: overview.pending_payments, key: "pagos" },
+        { label: "Destacados por verificar", value: overview.pending_payments, key: "pagos" },
         { label: "Reportes pendientes", value: overview.pending_reports, key: "reportes" },
         { label: "Destacados vigentes", value: overview.featured_active, key: "publicaciones" },
       ]
@@ -51,7 +51,7 @@ export default function Admin() {
     <div className="max-w-5xl mx-auto px-4 py-8">
       <h1 className="text-2xl font-bold text-brand-900">Panel de administración</h1>
       <p className="text-gray-600 mt-1 mb-6">
-        Aprobá publicaciones, gestioná destacados y verificá pagos y reportes.
+        Aprobá publicaciones, verificá los pagos de destacados y gestioná reportes.
       </p>
 
       {error && <Alert kind="error">{error}</Alert>}

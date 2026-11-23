@@ -76,7 +76,9 @@ def become_owner(
     current: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> UserOut:
-    user = AuthService(db).become_owner(current, data.declaration_titular)
+    user = AuthService(db).become_owner(
+        current, data.declaration_titular, data.has_title_or_authorization
+    )
     return UserOut.model_validate(user)
 
 

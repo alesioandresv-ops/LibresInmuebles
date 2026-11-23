@@ -5,7 +5,7 @@ import { renderMarkdown } from "../lib/markdown.js";
 
 const PRIVACY_CONTENT = `# POLÍTICA DE PRIVACIDAD DE LIBREINMUEBLES
 
-**Última actualización:** Octubre de 2026
+**Última actualización:** Noviembre de 2026
 
 ## 1. Responsable del Tratamiento
 
@@ -22,14 +22,15 @@ Al utilizar la Plataforma, podemos recopilar los siguientes datos:
 ### 3.1. Datos de registro
 - Nombre y apellido
 - Correo electrónico
-- Teléfono (opcional)
+- **Teléfono (obligatorio)**
 - Rol (Buscador o Propietario)
+- Declaración de titularidad y respuesta sobre título de propiedad o autorización (solo para dueños; sin documentos adjuntos)
 - Contraseña (almacenada exclusivamente con algoritmo de hash, no en texto plano)
 
 ### 3.2. Datos de publicaciones
 - Título, descripción, operación, tipo, barrio/ubicación, precio, moneda, características (dormitorios, baños, superficie, expensas)
 - Servicios, estado de la publicación
-- Fotografías del inmueble
+- Fotografías del inmueble (se calcula un **hash SHA-256** de cada archivo para detectar duplicados; el hash no permite reconstruir la imagen)
 - Datos de contacto habilitados para mostrar
 
 ### 3.3. Datos de comunicaciones
@@ -50,7 +51,7 @@ Tratamos sus datos personales con las siguientes finalidades:
 1. **Prestación del servicio**: gestionar su cuenta, autenticarlo, habilitar funcionalidades y mantener el funcionamiento de la Plataforma.
 2. **Publicación y contacto**: permitir la publicación de inmuebles y facilitar el contacto directo entre usuarios, únicamente en el marco de las funcionalidades habilitadas.
 3. **Comunicaciones**: gestionar consultas, mensajes, reportes y responder solicitudes de soporte.
-4. **Seguridad y prevención de abusos**: detectar, investigar y prevenir fraudes, spam, accesos no autorizados, vulneraciones a los Términos y Condiciones o actividades ilícitas.
+4. **Seguridad y prevención de abusos**: detectar, investigar y prevenir fraudes inmobiliarios, publicaciones duplicadas, spam, accesos no autorizados, vulneraciones a los Términos y Condiciones o actividades ilícitas. Con esa finalidad se calcula el hash SHA-256 de las fotografías y se comparan teléfonos, WhatsApp y títulos de avisos.
 5. **Mejora del servicio**: analizar el uso técnico (de forma agregada o anonimizada) para detectar errores y optimizar el rendimiento.
 6. **Cumplimiento legal**: cumplir con obligaciones legales, requerimientos de autoridades competentes o preservar derechos del Titular.
 
@@ -72,6 +73,7 @@ Para el correcto funcionamiento de la Plataforma, utilizamos proveedores de terc
 - **Vercel Inc.** — Hospedaje/Frontend (SPA). Logs de acceso y solicitudes HTTP (mínimos técnicos).
 - **Render Inc.** — API/Backend. Solicitudes, logs de aplicación y datos necesarios para procesar peticiones.
 - **Supabase Inc.** — Base de datos y almacenamiento (Storage). Datos de usuarios, publicaciones, mensajes, reportes y fotografías cargadas.
+- **Brevo** — proveedor de correo transaccional (SMTP). Trata direcciones de correo, nombre del destinatario y el contenido de los correos de cuenta, recuperación de contraseña y notificaciones.
 
 Estos proveedores actúan como **encargados de tratamiento**, con cláusulas contractuales que garantizan seguridad y cumplimiento de normas aplicables.
 

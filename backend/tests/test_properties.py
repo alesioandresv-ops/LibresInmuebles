@@ -22,6 +22,8 @@ OWNER = {
     "last_name": "Perez",
     "role": "propietario",
     "declaration_titular": True,
+    "has_title_or_authorization": True,
+    "phone": "3782456789",
 }
 SEEKER = {
     "email": "buscador@example.com",
@@ -30,6 +32,8 @@ SEEKER = {
     "last_name": "Lopez",
     "role": "buscador",
     "declaration_titular": True,
+    "has_title_or_authorization": True,
+    "phone": "3782456789",
 }
 
 PROP = {

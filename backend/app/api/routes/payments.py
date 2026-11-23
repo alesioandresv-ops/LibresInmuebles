@@ -49,7 +49,7 @@ def payment_config() -> PaymentConfigOut:
     "/payments",
     response_model=PaymentOut,
     status_code=201,
-    summary="Registrar transferencia para publicar o destacar",
+    summary="Registrar transferencia de destacado (publicar es gratis)",
 )
 def declare_payment(
     data: PaymentCreate,

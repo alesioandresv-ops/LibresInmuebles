@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { PublicOnly, RequireAuth, RequireOwner, RequireStaff } from "./Protected.jsx";
 
@@ -85,6 +85,24 @@ describe("RequireOwner", () => {
     useAuth.mockReturnValue({ ...auth, isOwner: false, isStaff: true });
     withRouter("/crear", <RequireOwner>solo_dueño</RequireOwner>);
     expect(screen.getByText("solo_dueño")).toBeInTheDocument();
+  });
+
+  it("no activa el perfil sin declaración ni título/autorización", () => {
+    const becomeOwner = vi.fn();
+    useAuth.mockReturnValue({ ...auth, isOwner: false, becomeOwner });
+    withRouter("/crear", <RequireOwner>solo_dueño</RequireOwner>);
+
+    const button = screen.getByRole("button", { name: /Activar perfil de dueño/i });
+    expect(button).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(button).toBeDisabled(); // falta responder "Sí" a la titularidad
+
+    fireEvent.click(screen.getByLabelText("Sí"));
+    expect(button).toBeEnabled();
+
+    fireEvent.click(button);
+    expect(becomeOwner).toHaveBeenCalledWith(true, true);
   });
 });
 

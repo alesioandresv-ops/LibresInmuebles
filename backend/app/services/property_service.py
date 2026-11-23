@@ -1,8 +1,9 @@
+import hashlib
 import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import UploadFile
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -10,11 +11,15 @@ from app.core.exceptions import (
     BadRequestError,
     ConflictError,
     ForbiddenError,
-    PaymentRequiredError,
     ResourceNotFoundError,
 )
-from app.models import Payment, Property, PropertyImage, User
-from app.models.enums import PaymentKind, PaymentStatus, PublicationReviewStatus, UserRole
+from app.core.phones import normalize_phone
+from app.models import Property, PropertyImage, User
+from app.models.enums import (
+    PropertyStatus,
+    PublicationReviewStatus,
+    UserRole,
+)
 from app.repositories.property_repository import PropertyRepository, PropertySearchParams
 from app.schemas.property import PropertyCreate, PropertyUpdate
 from app.services.storage_service import StorageService
@@ -36,6 +41,11 @@ class PropertyService:
             raise ForbiddenError(
                 "Solo propietarios pueden publicar. Activá tu perfil de Dueño Directo para publicar tu inmueble."
             )
+        if not user.is_staff and (not user.declaration_titular or not user.has_title_or_authorization):
+            raise ForbiddenError(
+                "Para publicar tenés que declarar que sos dueño directo y que poseés "
+                "el título de propiedad o la autorización para ofrecer el inmueble."
+            )
 
     @staticmethod
     def _ensure_owner(user: User, prop: Property) -> None:
@@ -46,30 +56,57 @@ class PropertyService:
     def _can_set_owner_name(user: User) -> bool:
         return user.email.strip().lower() == get_settings().institutional_email_normalized
 
-    def _available_credit(self, user_id: int) -> Payment | None:
-        """Crédito de publicación aprobado y todavía sin asignar a una propiedad."""
-        return self.db.execute(
-            select(Payment)
-            .where(
-                Payment.payer_id == user_id,
-                Payment.kind == PaymentKind.PUBLICATION,
-                Payment.status == PaymentStatus.APPROVED,
-                Payment.property_id.is_(None),
+    @staticmethod
+    def _ensure_phone_allowed(value: str | None) -> None:
+        settings = get_settings()
+        if normalize_phone(value) in settings.blocked_phone_numbers_set:
+            raise BadRequestError(
+                "Ese número pertenece a una inmobiliaria. LibreInmuebles es solo para dueños directos."
             )
-            .order_by(Payment.created_at.asc(), Payment.id.asc())
-        ).scalars().first()
 
-    def _consume_credit(self, user: User, prop: Property) -> None:
-        if not get_settings().payments_required:
+    def _active_count(self, user_id: int, exclude_property_id: int | None = None) -> int:
+        stmt = select(func.count()).select_from(Property).where(
+            Property.owner_id == user_id,
+            Property.status.in_((PropertyStatus.AVAILABLE, PropertyStatus.NEGOTIATION)),
+            Property.review_status != PublicationReviewStatus.REJECTED,
+        )
+        if exclude_property_id is not None:
+            stmt = stmt.where(Property.id != exclude_property_id)
+        return self.db.execute(stmt).scalar_one()
+
+    def _ensure_publish_limit(self, user: User, exclude_property_id: int | None = None) -> None:
+        settings = get_settings()
+        # La cuenta institucional y el staff gestionan/publican por terceros.
+        if user.is_staff or user.email.strip().lower() == settings.institutional_email_normalized:
             return
-        credit = self._available_credit(user.id)
-        if credit is None:
-            raise PaymentRequiredError(
-                "No tenés un pago de publicación acreditado. Registrá la transferencia "
-                "desde la pantalla de pago y esperá la verificación para publicar."
+        if self._active_count(user.id, exclude_property_id) >= settings.max_active_properties:
+            raise ConflictError(
+                f"Podés tener hasta {settings.max_active_properties} publicaciones vigentes. "
+                "Marcá una como vendida, alquilada o finalizada para publicar otra."
             )
-        credit.property_id = prop.id
-        prop.publication_paid = True
+
+    def _ensure_no_duplicate_listing(
+        self, owner_id: int, payload: dict, exclude_property_id: int | None = None
+    ) -> None:
+        """Bloquea avisos repetidos por título (mismo dueño) o por contacto (otro dueño)."""
+        title = " ".join((payload.get("title") or "").split()).casefold()
+        phone = normalize_phone(payload.get("contact_whatsapp"))
+        if not title and not phone:
+            return
+        stmt = select(Property.id, Property.owner_id, Property.title, Property.contact_whatsapp).where(
+            Property.status.in_((PropertyStatus.AVAILABLE, PropertyStatus.NEGOTIATION)),
+            Property.review_status != PublicationReviewStatus.REJECTED,
+        )
+        if exclude_property_id is not None:
+            stmt = stmt.where(Property.id != exclude_property_id)
+        for row in self.db.execute(stmt).all():
+            if phone and normalize_phone(row.contact_whatsapp) == phone and row.owner_id != owner_id:
+                raise ConflictError(
+                    "Ese número de WhatsApp ya aparece en otra publicación. "
+                    "Cada dueño publica sus propios inmuebles."
+                )
+            if title and row.owner_id == owner_id and " ".join(row.title.split()).casefold() == title:
+                raise ConflictError("Ya tenés una publicación vigente con ese mismo título.")
 
     def _get_or_404(self, property_id: int) -> Property:
         prop = self.repo.get_by_id(property_id)
@@ -84,9 +121,10 @@ class PropertyService:
 
     def create(self, user: User, data: PropertyCreate) -> Property:
         self._ensure_owner_role(user)
-        # Monetización: publicar consume un crédito de publicación con pago APROBADO.
-        # Si no hay crédito aprobado disponible, la publicación se rechaza (402).
+        self._ensure_publish_limit(user)
         payload = data.model_dump()
+        self._ensure_phone_allowed(payload.get("contact_whatsapp"))
+        self._ensure_no_duplicate_listing(user.id, payload)
         if not self._can_set_owner_name(user):
             payload["owner_name"] = None
         prop = self.repo.create(owner_id=user.id, payload=payload)
@@ -95,7 +133,7 @@ class PropertyService:
             prop.review_note = None
         else:
             prop.review_status = PublicationReviewStatus.APPROVED
-        self._consume_credit(user, prop)
+        # Un único commit: si falla cualquier validación, no queda una fila huérfana.
         self.db.commit()
         self.db.refresh(prop)
         return prop
@@ -108,16 +146,22 @@ class PropertyService:
             payload.pop("owner_name", None)
         if not payload:
             raise BadRequestError("No se enviaron campos para actualizar.")
-        # Si el owner corrige una publicación rechazada, vuelve a la cola de revisión
-        # (y si el crédito había sido devuelto, se vuelve a consumir para que no pueda
-        # usarse en una segunda publicación gratis).
+        if "contact_whatsapp" in payload:
+            self._ensure_phone_allowed(payload["contact_whatsapp"])
+        self._ensure_no_duplicate_listing(
+            prop.owner_id,
+            {
+                "title": payload.get("title", prop.title),
+                "contact_whatsapp": payload.get("contact_whatsapp", prop.contact_whatsapp),
+            },
+            exclude_property_id=prop.id,
+        )
+        # Si el owner corrige una publicación rechazada, vuelve a la cola de revisión.
         if (
             get_settings().publication_review_required
             and prop.review_status == PublicationReviewStatus.REJECTED
             and any(key not in {"status"} for key in payload)
         ):
-            if not prop.publication_paid:
-                self._consume_credit(user, prop)
             payload["review_status"] = PublicationReviewStatus.PENDING
             payload["review_note"] = None
         return self.repo.update(prop, payload=payload)
@@ -161,20 +205,8 @@ class PropertyService:
 
         prop.review_status = target
         prop.review_note = None if approve else (note or None)
-
-        if not approve:
-            # Al rechazar, devolvemos el crédito de publicación para que el dueño
-            # pueda corregir y volver a publicar sin pagar dos veces.
-            credit = self.db.execute(
-                select(Payment).where(
-                    Payment.property_id == prop.id,
-                    Payment.kind == PaymentKind.PUBLICATION,
-                    Payment.status == PaymentStatus.APPROVED,
-                )
-            ).scalars().first()
-            if credit is not None:
-                credit.property_id = None
-                prop.publication_paid = False
+        # Publicar es gratis: rechazar no devuelve créditos ni toca pagos históricos.
+        # El dueño puede corregir y reenviar sin costo.
 
         self.db.commit()
         self.db.refresh(prop)
@@ -206,9 +238,27 @@ class PropertyService:
     def add_image(self, user: User, property_id: int, file: UploadFile) -> PropertyImage:
         prop = self._get_or_404(property_id)
         self._ensure_owner(user, prop)
+        content = file.file.read()
+        file.file.seek(0)
+        digest = hashlib.sha256(content).hexdigest()
+        duplicated = self.db.execute(
+            select(PropertyImage.id)
+            .join(Property, Property.id == PropertyImage.property_id)
+            .where(
+                PropertyImage.sha256 == digest,
+                Property.id != prop.id,
+                Property.review_status != PublicationReviewStatus.REJECTED,
+            )
+        ).first()
+        if duplicated is not None:
+            raise ConflictError(
+                "Esta foto ya aparece en otra publicación. Usá imágenes propias del inmueble."
+            )
         url = self.storage.save(file, property_id)
         is_primary = len(prop.images) == 0
-        image = PropertyImage(property_id=prop.id, url=url, orden=len(prop.images), is_primary=is_primary)
+        image = PropertyImage(
+            property_id=prop.id, url=url, sha256=digest, orden=len(prop.images), is_primary=is_primary
+        )
         self.db.add(image)
         self.db.commit()
         self.db.refresh(image)

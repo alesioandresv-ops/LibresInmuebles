@@ -183,10 +183,10 @@ class PropertyRepository:
         return items, total
 
     def create(self, owner_id: int, payload: dict) -> Property:
+        # Solo flush: el service hace el commit final para que la operación sea atómica.
         prop = Property(owner_id=owner_id, **payload)
         self.db.add(prop)
-        self.db.commit()
-        self.db.refresh(prop)
+        self.db.flush()
         return prop
 
     def update(self, prop: Property, payload: dict) -> Property:

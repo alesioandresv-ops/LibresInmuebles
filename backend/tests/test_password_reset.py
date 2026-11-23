@@ -17,6 +17,7 @@ USER = {
     "last_name": "Lopez",
     "role": "buscador",
     "declaration_titular": True,
+    "phone": "3782456789",
 }
 
 
