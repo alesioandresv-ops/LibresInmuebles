@@ -150,7 +150,7 @@ export default function MyProperties() {
                 )}
                 {p.review_status === "pendiente" && (
                   <p className="mt-2 text-xs text-amber-700">
-                    Pendiente de aprobación: todavía no es visible en el listado público.
+                    Pendiente de revisión (superó el límite de publicaciones vigentes): todavía no es visible en el listado público.
                   </p>
                 )}
                 <p className="text-sm text-gray-500 mt-1">

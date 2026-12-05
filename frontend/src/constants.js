@@ -37,7 +37,7 @@ export const PAYMENT_STATUS_LABELS = {
 
 // Revisión del contenido de la publicación (espejo de PublicationReviewStatus)
 export const REVIEW_STATUS_LABELS = {
-  pendiente: "Pendiente de aprobación",
+  pendiente: "Pendiente de revisión",
   aprobada: "Aprobada",
   rechazada: "Rechazada",
 };

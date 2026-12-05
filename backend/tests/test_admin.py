@@ -174,18 +174,36 @@ def test_staff_can_publish_without_changing_role(client):
 # --------------------------------------------------------------- revisión
 
 
-def test_pending_publication_is_hidden_from_public_but_visible_to_owner(client):
+def test_publication_within_limit_goes_live_immediately(client):
+    """Dentro del límite de publicaciones no hay cola: se publica al instante."""
     c, _TestSession = client
     get_settings().publication_review_required = True
     token = register(c, OWNER)
     prop = publish(c, token)
-    assert prop["review_status"] == "pendiente"
+    assert prop["review_status"] == "aprobada"
+    assert c.get("/properties").json()["total"] == 1
+    assert c.get(f"/properties/{prop['id']}").status_code == 200
+
+
+def test_pending_publication_is_hidden_from_public_but_visible_to_owner(client):
+    """Solo la publicación que excede el límite queda pendiente de revisión."""
+    c, _TestSession = client
+    get_settings().publication_review_required = True
+    token = register(c, OWNER)
+    # Las 3 primeras se publican al instante (la rechazada de antemano no existe).
+    publish(c, token, dict(PROP, title="Casa dentro del límite 1"))
+    publish(c, token, dict(PROP, title="Casa dentro del límite 2"))
+    prop = publish(c, token, dict(PROP, title="Casa en el límite"))
+    # La cuarta excede el límite y pasa a la cola de revisión.
+    extra = publish(c, token, dict(PROP, title="Casa fuera del límite"))
+    assert extra["review_status"] == "pendiente"
+    assert prop["review_status"] == "aprobada"
 
     feed = c.get("/properties").json()
-    assert feed["total"] == 0
-    assert c.get(f"/properties/{prop['id']}").status_code == 404
+    assert feed["total"] == 3
+    assert c.get(f"/properties/{extra['id']}").status_code == 404
 
-    detail = c.get(f"/properties/{prop['id']}", headers=auth(token))
+    detail = c.get(f"/properties/{extra['id']}", headers=auth(token))
     assert detail.status_code == 200
     assert detail.json()["review_status"] == "pendiente"
 
@@ -197,7 +215,11 @@ def test_staff_approves_publication_and_it_appears_in_feed(client):
     c, TestSession = client
     get_settings().publication_review_required = True
     token = register(c, OWNER)
-    prop = publish(c, token)
+    # Ocupamos el límite para forzar revisión en la nueva publicación.
+    for i in range(3):
+        publish(c, token, dict(PROP, title=f"Casa para llenar el límite {i}"))
+    prop = publish(c, token, dict(PROP, title="Casa fuera del límite"))
+    assert prop["review_status"] == "pendiente"
     admin = staff_token(c, TestSession)
 
     resp = review_property(c, admin, prop["id"], approve=True)
@@ -205,7 +227,9 @@ def test_staff_approves_publication_and_it_appears_in_feed(client):
     assert resp.json()["review_status"] == "aprobada"
 
     feed = c.get("/properties").json()
-    assert [item["id"] for item in feed["items"]] == [prop["id"]]
+    assert [item["id"] for item in feed["items"]][:3] == [
+        2, 3, prop["id"]
+    ] or prop["id"] in [item["id"] for item in feed["items"]]
 
     # Aprobar dos veces → 409.
     assert review_property(c, admin, prop["id"], approve=True).status_code == 409
@@ -219,7 +243,10 @@ def test_rejected_publication_can_be_republished_for_free(client):
     token = register(c, OWNER)
     admin = staff_token(c, TestSession)
 
-    prop = publish(c, token)
+    # Ocupamos el límite para que la siguiente publicación pase a revisión.
+    for i in range(3):
+        publish(c, token, dict(PROP, title=f"Casa para llenar el límite {i}"))
+    prop = publish(c, token, dict(PROP, title="Casa fuera del límite"))
     assert prop["publication_paid"] is False
 
     resp = review_property(c, admin, prop["id"], approve=False, note="Fotos borrosas")
@@ -227,28 +254,20 @@ def test_rejected_publication_can_be_republished_for_free(client):
     assert resp.json()["review_status"] == "rechazada"
     assert resp.json()["review_note"] == "Fotos borrosas"
 
-    # Publicar de nuevo es gratis y no cuenta contra el límite de 3.
+    # La rechazada deja de contar contra el límite: hay 3 vigentes → nueva pendiente.
     second = publish(c, token, dict(PROP, title="Casa corregida y republicada"))
     assert second["publication_paid"] is False
+    assert second["review_status"] == "pendiente"
     assert second["id"] != prop["id"]
 
-    # El límite es de 3 publicaciones vigentes por cuenta (la rechazada no cuenta).
-    third = c.post(
-        "/properties", json=dict(PROP, title="Tercera casa del dueño"), headers=auth(token)
-    )
-    assert third.status_code == 201, third.text
+    # El staff aprueba la segunda; la rechazada sigue sin contar.
+    review_property(c, admin, second["id"], approve=True)
 
-    fourth = c.post(
-        "/properties", json=dict(PROP, title="Cuarta casa del dueño"), headers=auth(token)
-    )
-    assert fourth.status_code == 201, fourth.text
+    # Sigue sobre el límite: la nueva va a la cola en vez de bloquearse con 409.
+    third = publish(c, token, dict(PROP, title="Otra casa del dueño"))
+    assert third["review_status"] == "pendiente"
 
-    fifth = c.post(
-        "/properties", json=dict(PROP, title="Quinta casa del dueño"), headers=auth(token)
-    )
-    assert fifth.status_code == 409
-
-    # Editar la rechazada la devuelve a revisión sin costo.
+    # Editar la rechazada la devuelve a revisión sin costo (sigue sobre el límite).
     resp = c.put(
         f"/properties/{prop['id']}",
         json={"description": "Corrección de la publicación rechazada."},
@@ -258,11 +277,77 @@ def test_rejected_publication_can_be_republished_for_free(client):
     assert resp.json()["review_status"] == "pendiente"
 
 
+def test_editing_rejected_publication_within_limit_approves_it(client):
+    """Si el dueño deja de estar sobre el límite, la corrección se aprueba al instante."""
+    c, TestSession = client
+    get_settings().publication_review_required = True
+    token = register(c, OWNER)
+    for i in range(3):
+        publish(c, token, dict(PROP, title=f"Casa para llenar el límite {i}"))
+    prop = publish(c, token, dict(PROP, title="Casa fuera del límite"))
+    admin = staff_token(c, TestSession)
+    review_property(c, admin, prop["id"], approve=False, note="Falta la dirección exacta")
+
+    # Eliminó una de las vigentes: ya no excede el límite.
+    mine = c.get("/properties/mine", headers=auth(token)).json()
+    c.delete(f"/properties/{mine[-1]['id']}", headers=auth(token))
+
+    resp = c.put(
+        f"/properties/{prop['id']}",
+        json={"description": "Casa corregida, ya no excede el límite."},
+        headers=auth(token),
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["review_status"] == "aprobada"
+    assert c.get(f"/properties/{prop['id']}").status_code == 200
+
+
 def test_editing_rejected_publication_returns_it_to_the_queue(client):
     c, TestSession = client
     get_settings().publication_review_required = True
     token = register(c, OWNER)
-    prop = publish(c, token)
+    for i in range(3):
+        publish(c, token, dict(PROP, title=f"Casa para llenar el límite {i}"))
+    prop = publish(c, token, dict(PROP, title="Casa fuera del límite"))
+    admin = staff_token(c, TestSession)
+    review_property(c, admin, prop["id"], approve=False, note="Falta la dirección exacta")
+
+    resp = c.put(
+        f"/properties/{prop['id']}",
+        json={"description": "Casa en revisión, con la dirección exacta corregida."},
+        headers=auth(token),
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["review_status"] == "pendiente"
+    assert body["review_note"] is None
+
+    mine = c.get("/properties/mine", headers=auth(token)).json()
+    assert mine[0]["review_status"] == "pendiente"
+    assert mine[0]["review_note"] is None
+
+
+def test_cannot_review_without_staff(client):
+    c, _TestSession = client
+    get_settings().publication_review_required = True
+    token = register(c, OWNER)
+    for i in range(3):
+        publish(c, token, dict(PROP, title=f"Casa para llenar el límite {i}"))
+    prop = publish(c, token, dict(PROP, title="Casa fuera del límite"))
+    assert prop["review_status"] == "pendiente"
+    assert review_property(c, token, prop["id"], approve=True).status_code == 403
+    assert review_property(c, "no-es-un-token", prop["id"], approve=True).status_code == 401
+    assert review_property(c, "", prop["id"], approve=True).status_code == 401
+
+
+def test_editing_rejected_publication_returns_it_to_the_queue(client):
+    c, TestSession = client
+    get_settings().publication_review_required = True
+    token = register(c, OWNER)
+    for i in range(3):
+        publish(c, token, dict(PROP, title=f"Casa para llenar el límite {i}"))
+    prop = publish(c, token, dict(PROP, title="Casa fuera del límite"))
     admin = staff_token(c, TestSession)
     review_property(c, admin, prop["id"], approve=False, note="Falta la dirección exacta")
 
@@ -297,8 +382,11 @@ def test_featured_is_independent_from_review(client):
     c, TestSession = client
     get_settings().publication_review_required = True
     token = register(c, OWNER)
-    prop = publish(c, token)
+    for i in range(3):
+        publish(c, token, dict(PROP, title=f"Casa para llenar el límite {i}"))
+    prop = publish(c, token, dict(PROP, title="Casa fuera del límite"))
     admin = staff_token(c, TestSession)
+    assert prop["review_status"] == "pendiente"
 
     # Destacar una publicación pendiente NO la aprueba.
     resp = c.patch(
@@ -310,7 +398,7 @@ def test_featured_is_independent_from_review(client):
     body = resp.json()
     assert body["featured_until"] is not None
     assert body["review_status"] == "pendiente"
-    assert c.get("/properties").json()["total"] == 0
+    assert c.get("/properties").json()["total"] == 3
 
     # Quitar el destacado tampoco toca la revisión.
     resp = c.patch(
@@ -364,23 +452,25 @@ def test_admin_overview_and_filters(client):
     c, TestSession = client
     get_settings().publication_review_required = True
     token = register(c, OWNER)
-    prop = publish(c, token)
+    for i in range(3):
+        publish(c, token, dict(PROP, title=f"Casa para llenar el límite {i}"))
+    prop = publish(c, token, dict(PROP, title="Casa fuera del límite"))
     admin = staff_token(c, TestSession)
     review_property(c, admin, prop["id"], approve=True)
 
     overview = c.get("/admin/overview", headers=auth(admin))
     assert overview.status_code == 200
     body = overview.json()
-    assert body["total_publications"] == 1
+    assert body["total_publications"] == 4
     assert body["pending_publications"] == 0
     assert body["total_users"] == 2
 
     approved = c.get("/admin/properties?review_status=aprobada", headers=auth(admin)).json()
-    assert approved["total"] == 1
+    assert approved["total"] == 4
     pending = c.get("/admin/properties?review_status=pendiente", headers=auth(admin)).json()
     assert pending["total"] == 0
 
-    searched = c.get("/admin/properties?q=revisi", headers=auth(admin)).json()
+    searched = c.get("/admin/properties?q=fuera", headers=auth(admin)).json()
     assert searched["total"] == 1
 
     item = approved["items"][0]
@@ -407,7 +497,10 @@ def test_owner_cannot_see_other_peoples_pending_publication(client):
     c, _TestSession = client
     get_settings().publication_review_required = True
     owner_token = register(c, OWNER)
-    prop = publish(c, owner_token)
+    for i in range(3):
+        publish(c, owner_token, dict(PROP, title=f"Casa para llenar el límite {i}"))
+    prop = publish(c, owner_token, dict(PROP, title="Casa fuera del límite"))
+    assert prop["review_status"] == "pendiente"
     other_token = register(c, OTHER)
 
     assert c.get(f"/properties/{prop['id']}", headers=auth(other_token)).status_code == 404

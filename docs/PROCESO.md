@@ -21,7 +21,8 @@ La guía técnica de referencia (arquitectura, comandos, gotchas de deploy) vive
 
 - **Producción**: API en `https://libreinmuebles-api.onrender.com` (Render Free) · SPA en `https://libres-inmuebles.vercel.app` (Vercel) · Postgres + Storage en Supabase.
 - **Repo**: monorepo `backend/` (FastAPI + SQLAlchemy 2 + Alembic) y `frontend/` (React 19 + Vite + Tailwind v4 + Vitest). Rama `main`.
-- **Último estado verificado** (23/11/2026): **137 tests backend verdes** · **53 tests frontend verdes** · `npm run build` OK · `alembic upgrade head` aplicado en local hasta `d5e6f7a8b9c0` (una sola cabeza) · publicación gratuita + control anti-inmobiliaria implementados · SMTP cargado en Render · documentación y textos legales alineados. Los cambios del 23/11 se publican con el `push` a `main` de esta sesión.
+- **Último estado verificado** (05/12/2026): **141 tests backend verdes** · publicación inmediata dentro del límite de 3 (revisión manual solo al exceder, anti-spam) · publicación gratuita + control anti-inmobiliaria vigentes · SMTP cargado en Render.
+- **Estado previo** (23/11/2026): 137 tests backend · 53 frontend · `npm run build` OK · `alembic upgrade head` hasta `d5e6f7a8b9c0`.
 - **Estados vendida/alquilada** (07/11/2026): nueva sesión — ver entrada al final de la bitácora.
 - **Páginas legales** (14/10/2026): `/terminos` y `/privacidad` publicadas con los datos del titular cargados (ver sesión 7).
 - **Commits en curso (25/09/2026)**: el usuario **aprobó** el rediseño y pidió commits separados. `constants.js` fusiona el helper `operationPeriod` (rediseño) con el catálogo de barrios, así que el reparto pragmático es: (1) `feat: rediseño visual LibreInmuebles 2.0` (incluye catálogo + `NeighborhoodPicker`, que nacieron junto al rediseño), (2) `feat: SEO básico (robots, sitemap, JSON-LD)`, (3) `docs: bitácora, AGENTS y README`. Objetivo: cada commit **compila y pasa tests**.
@@ -336,3 +337,16 @@ Pedido: que la publicación **no desaparezca** cuando se concreta la operación,
 - **Solución**: `email_service.py` ahora envía por `POST https://api.brevo.com/v3/smtp/email` cuando está definida `BREVO_API_KEY`. El fallback SMTP queda solo para desarrollo local y `[EMAIL DEV]` para cuando no hay ningún proveedor configurado. `SMTP_FROM` se parsea como `Nombre <email>` y debe ser un remitente verificado en Brevo.
 - **Pendiente operativo**: generar una **API key** de Brevo (distinta de la clave SMTP `xsmtpsib-…`), cargarla como `BREVO_API_KEY` en Render → Environment y hacer *Save and deploy*. Después verificamos el reset en producción; en logs debe aparecer `Email enviado a … [Brevo API]`.
 - **Documentación**: `AGENTS.md`, `README.md`, `.env.example` y `.env.example.prod` actualizados para no repetir el host equivocado ni sugerir SMTP en Render Free.
+
+---
+
+### Publicación inmediata dentro del límite; revisión manual solo al exceder (05/12/2026)
+
+**Pedido del usuario**: que las publicaciones se publiquen al instante (con foto) sin esperar su aprobación; la revisión manual pasa a aplicarse **solo cuando el usuario excede el límite de publicaciones vigentes** (anti-spam / anti-inmobiliarias), y de esa cola él se encarga.
+
+- **Backend** (`PropertyService`): `create()` ya no pone `PENDING` por defecto. Calcula `over_limit` (`_exceeds_publish_limit`: activas >= `max_active_properties`, con exención de staff/cuenta institucional). Si la revisión está activa (`PUBLICATION_REVIEW_REQUIRED=true`) y `over_limit`, la nueva publicación nace `PENDING` (en vez de 409); si no, nace `APPROVED` y es visible al instante. Sin revisión activa (dev/tests), el límite sigue bloqueando con 409.
+- **Edición de rechazadas**: si el dueño corrige una rechazada y sigue sobre el límite, vuelve a la cola (`PENDING`); si ya no lo excede (por ejemplo, finalizaron/vendieron otra), se re-publica `APPROVED` al instante.
+- **Frontend**: copy actualizado en `PropertyDetail`, `MyProperties` y `constants.js` ("Pendiente de revisión", explicando que aplica al superar el límite).
+- **Tests**: `test_admin.py` reescrito en el circuito de revisión (publicación inmediata dentro del límite, cola al exceder, republicar gratis, edición dentro/fuera del límite, destacados, panel); `test_owner_policy.py` sin cambios de fondo. **141 tests backend en verde**.
+- **Doc**: `docs/manual-usuario.md` y textos de UI alineados. Sin migraciones (no cambió el esquema).
+- **Pendiente de deploy**: cambiar `PUBLICATION_REVIEW_REQUIRED` en Render **no es necesario** (la lógica ya no depende de ese flag para los primeros 3 avisos); quedará `true` y solo gatilla la cola para publicaciones sobre el límite.

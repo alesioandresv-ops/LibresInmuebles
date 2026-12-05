@@ -119,7 +119,7 @@ Si tu rol es **Propietario**, podés crear nuevas publicaciones desde **"Publica
 3. Completá los campos obligatorios: **Título**, **Barrio**, **Moneda**, **Precio**, **Dormitorios**, **Baños**, **Superficie (m²)**.
 4. Agregá información útil: **Dirección**, **Expensas**, **Descripción**, **Servicios** (marcá los que tiene) y las **Fotos**.
 5. Podés marcar **"Permitir contacto por WhatsApp"** (usa el teléfono de tu perfil o el que cargues en la publicación).
-6. Guardá la publicación. Queda **pendiente de aprobación**: el equipo revisa el contenido antes de mostrarla en el listado. Si es rechazada, podés corregirla y volver a enviarla sin costo.
+6. Guardá la publicación. Si estás dentro del límite de 3 publicaciones vigentes, se publica **al instante** con tus fotos. Solo si superás el límite queda **pendiente de revisión manual** (control anti-spam / anti-inmobiliarias) y el equipo la aprueba o rechaza con un motivo; en ese caso podés corregirla y volver a enviarla sin costo.
 
 ### Publicaciones duplicadas
 Para mantener el listado limpio se rechazan automáticamente:
@@ -216,7 +216,7 @@ Si tu usuario tiene permisos de **staff**, aparece un acceso a **"Moderación"**
 | **Consulta enviada** | Aparece confirmación: "Consulta enviada. El dueño la va a recibir en Mis mensajes". | Podés ir directo a Mis mensajes. |
 | **Reporte enviado** | Mensaje de agradecimiento. | El equipo lo revisará. |
 | **Pestaña oculta** | El polling de mensajes pausa automáticamente. | Al volver a la pestaña, se actualiza solo. |
-| **Límite de 3 alcanzado** | "Podés tener hasta 3 publicaciones vigentes…" | Marcá una como vendida, alquilada o finalizada. |
+| **Límite de 3 alcanzado** | La publicación pasa a "Pendiente de revisión" (se revisa manualmente para evitar spam). | Esperá la aprobación del equipo, o marcá una como vendida, alquilada o finalizada. |
 | **Título/WhatsApp/foto duplicada** | "Ya tenés una publicación vigente con ese mismo título" o aviso similar. | Usá un título diferente, tu propio WhatsApp y fotos nuevas. |
 | **Número de inmobiliaria** | "Ese número pertenece a una inmobiliaria". | Usá el teléfono del dueño directo. |
 

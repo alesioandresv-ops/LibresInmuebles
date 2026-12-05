@@ -143,6 +143,7 @@ def test_become_owner_rechaza_sin_titulo(client):
 
 
 def test_limite_de_tres_publicaciones_vigentes(client):
+    """Las 3 primeras se publican al instante; la cuarta excede el límite."""
     token = token_for(client, OWNER)
     for i in range(3):
         resp = client.post(

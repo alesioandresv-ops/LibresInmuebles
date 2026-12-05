@@ -64,6 +64,19 @@ class PropertyService:
                 "Ese número pertenece a una inmobiliaria. LibreInmuebles es solo para dueños directos."
             )
 
+    def _exceeds_publish_limit(self, user: User) -> bool:
+        """¿El usuario ya alcanzó (o superó) el límite de publicaciones vigentes?
+
+        Solo a quien excede el límite se le revisa manualmente la publicación
+        (anti-spam / detección de inmobiliarias). Las publicaciones dentro del
+        límite se publican al instante: el bloqueo de inmobiliarias, la declaración
+        jurada y el anti-duplicados ya corrieron antes.
+        """
+        settings = get_settings()
+        if user.is_staff or user.email.strip().lower() == settings.institutional_email_normalized:
+            return False
+        return self._active_count(user.id) >= settings.max_active_properties
+
     def _active_count(self, user_id: int, exclude_property_id: int | None = None) -> int:
         stmt = select(func.count()).select_from(Property).where(
             Property.owner_id == user_id,
@@ -73,17 +86,6 @@ class PropertyService:
         if exclude_property_id is not None:
             stmt = stmt.where(Property.id != exclude_property_id)
         return self.db.execute(stmt).scalar_one()
-
-    def _ensure_publish_limit(self, user: User, exclude_property_id: int | None = None) -> None:
-        settings = get_settings()
-        # La cuenta institucional y el staff gestionan/publican por terceros.
-        if user.is_staff or user.email.strip().lower() == settings.institutional_email_normalized:
-            return
-        if self._active_count(user.id, exclude_property_id) >= settings.max_active_properties:
-            raise ConflictError(
-                f"Podés tener hasta {settings.max_active_properties} publicaciones vigentes. "
-                "Marcá una como vendida, alquilada o finalizada para publicar otra."
-            )
 
     def _ensure_no_duplicate_listing(
         self, owner_id: int, payload: dict, exclude_property_id: int | None = None
@@ -121,14 +123,24 @@ class PropertyService:
 
     def create(self, user: User, data: PropertyCreate) -> Property:
         self._ensure_owner_role(user)
-        self._ensure_publish_limit(user)
+        settings = get_settings()
+        over_limit = self._exceeds_publish_limit(user)
+        if over_limit and not settings.publication_review_required:
+            # Sin revisión manual activa, el límite sigue siendo un bloqueo duro.
+            raise ConflictError(
+                f"Podés tener hasta {settings.max_active_properties} publicaciones vigentes. "
+                "Marcá una como vendida, alquilada o finalizada para publicar otra."
+            )
         payload = data.model_dump()
         self._ensure_phone_allowed(payload.get("contact_whatsapp"))
         self._ensure_no_duplicate_listing(user.id, payload)
         if not self._can_set_owner_name(user):
             payload["owner_name"] = None
         prop = self.repo.create(owner_id=user.id, payload=payload)
-        if get_settings().publication_review_required:
+        # Publicación inmediata salvo que el usuario ya esté en el límite: en ese caso
+        # pasa a cola de revisión (anti-spam / detección de inmobiliarias) y queda
+        # oculta hasta que el staff la apruebe.
+        if settings.publication_review_required and over_limit:
             prop.review_status = PublicationReviewStatus.PENDING
             prop.review_note = None
         else:
@@ -156,14 +168,19 @@ class PropertyService:
             },
             exclude_property_id=prop.id,
         )
-        # Si el owner corrige una publicación rechazada, vuelve a la cola de revisión.
+        # Si el owner corrige una publicación rechazada: vuelve a la cola de revisión
+        # si sigue por encima del límite; si ya no lo excede, se re-publica al instante.
         if (
             get_settings().publication_review_required
             and prop.review_status == PublicationReviewStatus.REJECTED
             and any(key not in {"status"} for key in payload)
         ):
-            payload["review_status"] = PublicationReviewStatus.PENDING
-            payload["review_note"] = None
+            if self._exceeds_publish_limit(user):
+                payload["review_status"] = PublicationReviewStatus.PENDING
+                payload["review_note"] = None
+            else:
+                payload["review_status"] = PublicationReviewStatus.APPROVED
+                payload["review_note"] = None
         return self.repo.update(prop, payload=payload)
 
     def delete(self, user: User, property_id: int) -> None:

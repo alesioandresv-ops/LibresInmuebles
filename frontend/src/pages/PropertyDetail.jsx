@@ -189,8 +189,9 @@ export default function PropertyDetail() {
 
       {isOwnerOfThis && property.review_status === "pendiente" && (
         <Alert kind="info">
-          Tu publicación está pendiente de aprobación. Cuando el equipo la revise aparecerá en el
-          listado público. Podés editarla mientras esperás.
+          Tu publicación superó el límite de publicaciones vigentes, así que quedó pendiente de
+          revisión manual (control anti-spam). Cuando el equipo la apruebe aparecerá en el listado
+          público. Podés editarla mientras esperás.
         </Alert>
       )}
       {isOwnerOfThis && property.review_status === "rechazada" && (

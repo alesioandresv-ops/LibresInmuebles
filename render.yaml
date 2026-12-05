@@ -48,6 +48,7 @@ services:
       # ya no habilita ni bloquea la creación de publicaciones.
       - key: PAYMENTS_REQUIRED
         value: "false"
+      # Solo las publicaciones que exceden MAX_ACTIVE_PROPERTIES van a cola de revisión.
       - key: PUBLICATION_REVIEW_REQUIRED
         value: "true"
       - key: MAX_ACTIVE_PROPERTIES
