@@ -1,5 +1,6 @@
 import logging
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 # Permite ejecutar el proyecto desde cualquier directorio:
@@ -15,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.routes import admin, admin_panel, auth, communication, health, legal, moderation, payments, properties
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
+from app.core.migrations import start_background_migrations
 
 
 def _configure_logging() -> None:
@@ -34,10 +36,17 @@ def create_app() -> FastAPI:
         if settings.app_env == "prod"
         else {}
     )
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        # Arranca migraciones en segundo plano (nunca bloquea el bind de $PORT).
+        start_background_migrations()
+        yield
+
     app = FastAPI(
         title="LibreInmuebles API",
         description="Marketplace P2P 'Dueño Directo' — Paso de los Libres, Corrientes.",
         version="0.10.0",
+        lifespan=lifespan,
         **docs_kwargs,
     )
 
@@ -81,7 +90,7 @@ def create_app() -> FastAPI:
             candidate = os.path.normpath(os.path.join(ADMIN_DIR, full_path))
             if (
                 full_path
-                and candidate.startswith(os.path.abspath(ADMIN_DIR))
+                and candidate.startswith(os.path.abspath(ADMIN_DIR) + os.sep)
                 and os.path.isfile(candidate)
             ):
                 return FileResponse(candidate)

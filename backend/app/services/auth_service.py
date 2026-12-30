@@ -1,3 +1,6 @@
+import html as html_lib
+
+from fastapi import BackgroundTasks
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -9,7 +12,7 @@ from app.core.security import (
     decode_access_token,
     hash_password,
     password_fingerprint,
-    verify_password,
+    verify_password_constant_time,
 )
 from app.models import User
 from app.models.enums import UserRole
@@ -88,7 +91,9 @@ class AuthService:
 
     def login(self, data: UserLogin) -> str:
         user = self.repo.get_by_email(data.email)
-        if user is None or not verify_password(data.password, user.password_hash):
+        # Siempre corre bcrypt (contra un hash dummy si el email no existe)
+        # para no revelar qué emails están registrados por diferencia de tiempo.
+        if not verify_password_constant_time(data.password, user.password_hash if user else None):
             self._fail()
         if not user.is_active:
             raise PermissionDeniedError("Tu cuenta está desactivada.")
@@ -96,32 +101,40 @@ class AuthService:
             str(user.id), user.role.value, password_fingerprint(user.password_hash)
         )
 
-    def request_password_reset(self, email: str) -> None:
-        """Envía el enlace de recuperación. No revela si el email existe (anti-enumeración)."""
+    def request_password_reset(self, email: str, background_tasks: BackgroundTasks | None = None) -> None:
+        """Envía el enlace de recuperación. No revela si el email existe (anti-enumeración).
+
+        El envío HTTP/SMTP va a `background_tasks` para no bloquear la respuesta
+        hasta 10 segundos (Render Free tiene CPU limitada).
+        """
         user = self.repo.get_by_email(email)
         if user is None or not user.is_active:
             return
+        # Capturamos escalares ahora (la Session se cierra antes de la background task).
+        to_email = user.email
+        first_name = user.first_name
         token = create_password_reset_token(user.id)
         site = get_settings().frontend_url.rstrip("/")
         url = f"{site}/restablecer-clave?token={token}"
-        send_email(
-            to=user.email,
-            subject="Restablecé tu contraseña en LibreInmuebles",
-            text=(
-                f"Hola {user.first_name},\n\n"
-                "Recibimos una solicitud para restablecer tu contraseña.\n"
-                f"Entrá a este enlace (válido por 15 minutos): {url}\n\n"
-                "Si no pediste esto, ignorá este correo.\n"
-                "— LibreInmuebles"
-            ),
-            html=(
-                "<p>Hola <strong>{}</strong>,</p>"
-                "<p>Recibimos una solicitud para restablecer tu contraseña.</p>"
-                '<p><a href="{}">Restablecer contraseña</a> (enlace válido por 15 minutos).</p>'
-                "<p>Si no pediste esto, ignorá este correo.</p>"
-                "<p>— LibreInmuebles</p>"
-            ).format(user.first_name, url),
+        text = (
+            f"Hola {first_name},\n\n"
+            "Recibimos una solicitud para restablecer tu contraseña.\n"
+            f"Entrá a este enlace (válido por 15 minutos): {url}\n\n"
+            "Si no pediste esto, ignorá este correo.\n"
+            "— LibreInmuebles"
         )
+        html = (
+            "<p>Hola <strong>{}</strong>,</p>"
+            "<p>Recibimos una solicitud para restablecer tu contraseña.</p>"
+            '<p><a href="{}">Restablecer contraseña</a> (enlace válido por 15 minutos).</p>'
+            "<p>Si no pediste esto, ignorá este correo.</p>"
+            "<p>— LibreInmuebles</p>"
+        ).format(html_lib.escape(first_name), html_lib.escape(url, quote=True))
+        subject = "Restablecé tu contraseña en LibreInmuebles"
+        if background_tasks is not None:
+            background_tasks.add_task(send_email, to=to_email, subject=subject, text=text, html=html)
+        else:
+            send_email(to=to_email, subject=subject, text=text, html=html)
 
     def reset_password(self, token: str, new_password: str) -> User:
         try:

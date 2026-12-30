@@ -1,3 +1,4 @@
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -43,10 +44,12 @@ class SupabaseStorageClient:
             with urllib.request.urlopen(request, timeout=30) as response:
                 return response.read(), dict(response.headers)
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace").strip() or exc.reason
+            detail = exc.read().decode("utf-8", errors="replace").strip() or str(exc.reason)
             raise StorageApiError(detail, exc.code) from exc
         except urllib.error.URLError as exc:
             raise StorageApiError(f"No se pudo conectar con Supabase Storage: {exc.reason}") from exc
+        except (TimeoutError, OSError, http.client.HTTPException) as exc:
+            raise StorageApiError(f"Fallo de red o timeout con Supabase Storage: {type(exc).__name__}") from exc
 
     def create_bucket(
         self,

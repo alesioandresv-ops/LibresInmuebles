@@ -15,6 +15,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import usePageTitle from "../hooks/usePageTitle.js";
 
 const MAX_PHOTO_MB = 8;
+const MAX_PHOTOS = 12;
 const ALLOWED_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 const inputCls =
@@ -158,10 +159,26 @@ export default function EditProperty() {
   async function handleAddPhotos(e) {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
+    const room = Math.max(0, MAX_PHOTOS - images.length);
+    if (room === 0) {
+      setError(`Podés subir hasta ${MAX_PHOTOS} fotos por publicación. Eliminá alguna antes de agregar otra.`);
+      return;
+    }
     const invalid = files.filter((f) => !isValidPhoto(f));
-    const valid = files.filter(isValidPhoto);
+    const accepted = files.filter(isValidPhoto);
+    const valid = accepted.slice(0, room);
+    const skippedByLimit = accepted.length - valid.length;
+    const problems = [];
     if (invalid.length > 0) {
-      setError(`Se omitieron ${invalid.length} archivo(s): solo JPG, PNG o WebP de hasta ${MAX_PHOTO_MB} MB.`);
+      problems.push(`Se omitieron ${invalid.length} archivo(s): solo JPG, PNG o WebP de hasta ${MAX_PHOTO_MB} MB`);
+    }
+    if (skippedByLimit > 0) {
+      problems.push(
+        `Solo se admiten hasta ${MAX_PHOTOS} fotos por publicación (se omitieron ${skippedByLimit})`
+      );
+    }
+    if (problems.length > 0) {
+      setError(`${problems.join(". ")}.`);
     } else {
       setError(null);
     }
@@ -172,8 +189,8 @@ export default function EditProperty() {
       try {
         const img = await uploadImage(id, file);
         setImages((prev) => [...prev, img]);
-      } catch {
-        failed.push(file.name);
+      } catch (err) {
+        failed.push(`${file.name}${err?.message ? ` (${err.message})` : ""}`);
       }
     }
 
@@ -284,13 +301,14 @@ export default function EditProperty() {
         )}
 
         <label className="block mt-4 text-sm text-gray-600">
-          Agregar fotos (JPG, PNG o WebP, máx. 8 MB c/u)
+          Agregar fotos (JPG, PNG o WebP, máx. 8 MB c/u · {images.length}/{MAX_PHOTOS} fotos)
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
             multiple
+            disabled={images.length >= MAX_PHOTOS}
             onChange={handleAddPhotos}
-            className="mt-1 block w-full text-sm text-gray-600 file:mr-4 file:rounded-md file:border-0 file:bg-brand-50 file:text-brand-700 file:px-4 file:py-2 file:font-medium hover:file:bg-brand-100"
+            className="mt-1 block w-full text-sm text-gray-600 file:mr-4 file:rounded-md file:border-0 file:bg-brand-50 file:text-brand-700 file:px-4 file:py-2 file:font-medium hover:file:bg-brand-100 disabled:opacity-50"
           />
         </label>
       </div>

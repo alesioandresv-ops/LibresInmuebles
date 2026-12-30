@@ -34,7 +34,7 @@ export function deleteProperty(id) {
 }
 
 // Las fotos pueden pesar hasta 8 MB y subirse desde conexiones lentas: damos más
-// margen que el timeout general (40 s) para evitar abortos a mitad de la subida.
+// margen que el timeout general (75 s) para evitar abortos a mitad de la subida.
 export function uploadImage(id, file, timeout = 120000) {
   const form = new FormData();
   form.append("file", file);

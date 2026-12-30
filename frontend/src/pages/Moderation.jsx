@@ -58,10 +58,16 @@ export default function Moderation({ embedded = false, onChanged }) {
     setError(null);
     try {
       const updated = await updateReportStatus(reportId, next);
-      setData((d) => ({
-        ...d,
-        items: d.items.map((r) => (r.id === reportId ? updated : r)).filter((r) => r.status === status),
-      }));
+      setData((d) => {
+        const mapped = d.items.map((r) => (r.id === reportId ? updated : r));
+        const items = status ? mapped.filter((r) => r.status === status) : mapped;
+        const removedCount = d.items.length - items.length;
+        return {
+          ...d,
+          items,
+          total: Math.max(0, d.total - removedCount),
+        };
+      });
       onChanged?.();
     } catch (e) {
       setError(e.message);
@@ -70,8 +76,8 @@ export default function Moderation({ embedded = false, onChanged }) {
     }
   }
 
-  async function handleFinalize(propertyId) {
-    setBusyId(propertyId);
+  async function handleFinalize(reportId, propertyId) {
+    setBusyId(reportId);
     setError(null);
     try {
       await updateStatus(propertyId, "finalizada");
@@ -176,7 +182,7 @@ export default function Moderation({ embedded = false, onChanged }) {
                     </button>
                     <button
                       disabled={busyId === r.id}
-                      onClick={() => handleFinalize(r.property_id)}
+                      onClick={() => handleFinalize(r.id, r.property_id)}
                       className="px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white text-xs font-medium"
                     >
                       Finalizar publicación

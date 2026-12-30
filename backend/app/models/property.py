@@ -109,7 +109,9 @@ class Property(Base):
     )
     reports: Mapped[list["Report"]] = relationship(back_populates="property", cascade="all, delete-orphan")
     inquiries: Mapped[list["Inquiry"]] = relationship(back_populates="property", cascade="all, delete-orphan")
-    payments: Mapped[list["Payment"]] = relationship(back_populates="property_ref", cascade="all, delete-orphan")
+    # Sin delete-orphan: los pagos son registro financiero y sobreviven a la baja
+    # de la publicación (`property_id` queda en NULL). `property_id` es nullable.
+    payments: Mapped[list["Payment"]] = relationship(back_populates="property_ref")
 
     __table_args__ = (
         CheckConstraint("price >= 0", name="ck_properties_price_non_negative"),

@@ -3,7 +3,8 @@
 Uso:
     SMOKE_API_URL=https://libreinmuebles-api.onrender.com python -m app.scripts.smoke_prod
 
-Chequea: /health, feed público anónimo y un detalle si hay publicaciones.
+Chequea: /health (liveness), /health/db (readiness Postgres + migraciones),
+feed público anónimo y un detalle si hay publicaciones.
 """
 import json
 import os
@@ -30,6 +31,20 @@ def main() -> int:
     status, body = _get(base, "/health")
     ok = status == 200 and json.loads(body).get("status") == "ok"
     checks.append((ok, f"/health → {status} {body[:80]}"))
+
+    try:
+        status, body = _get(base, "/health/db")
+        payload = json.loads(body)
+        ok = status == 200 and payload.get("status") == "ok" and payload.get("database") == "ok"
+        checks.append((ok, f"/health/db → {status} {body[:120]}"))
+    except Exception as exc:  # HTTPError 503 incluido
+        detail = ""
+        if hasattr(exc, "read"):
+            try:
+                detail = exc.read().decode("utf-8", errors="replace")[:120]
+            except Exception:  # noqa: BLE001
+                pass
+        checks.append((False, f"/health/db → ERROR {exc} {detail}"))
 
     status, body = _get(base, "/properties")
     feed = json.loads(body)

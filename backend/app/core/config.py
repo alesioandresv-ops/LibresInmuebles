@@ -43,6 +43,20 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./libreinmuebles.db"
 
+    # Conexiones y timeouts de Postgres (SQLite los ignora). Evitan que una base
+    # lenta/pausada o un lock dejado abierto cuelgue workers indefinidamente.
+    db_connect_timeout: int = 10
+    db_statement_timeout_ms: int = 30000
+    db_lock_timeout_ms: int = 10000
+    db_idle_in_transaction_timeout_ms: int = 60000
+    db_pool_size: int = 5
+    db_max_overflow: int = 5
+    db_pool_timeout: int = 20
+    db_pool_recycle: int = 300
+    # Auto-migración en hilo de fondo al arrancar (nunca bloquea el bind de $PORT).
+    db_auto_migrate: bool = True
+    db_migration_max_attempts: int = 6
+
     secret_key: str = DEFAULT_SECRET
     jwt_algorithm: Literal["HS256"] = "HS256"
     access_token_expire_minutes: int = 720
@@ -52,6 +66,7 @@ class Settings(BaseSettings):
     upload_dir: str = "uploads"
     max_upload_mb: int = 8
     max_image_pixels_side: int = 8000
+    max_images_per_property: int = 12
 
     supabase_project_url: str = ""
     supabase_service_role_key: str = ""
@@ -75,9 +90,11 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     smtp_tls: bool = True
 
-    rate_limit_enabled: bool = False
+    # Activo por defecto (también en producción); los tests lo desactivan en conftest.py.
+    rate_limit_enabled: bool = True
     rate_limit_login_per_minute: int = 10
     rate_limit_register_per_minute: int = 5
+    rate_limit_admin_login_per_minute: int = 8
 
     # Monetización (valores en ARS). Publicar es GRATIS para dueños directos;
     # solo el destacado se abona por mes. `payments_required` queda como flag

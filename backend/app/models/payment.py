@@ -68,7 +68,7 @@ class Payment(Base):
 
     payer: Mapped["User"] = relationship(foreign_keys=[payer_id])
     reviewer: Mapped["User | None"] = relationship(foreign_keys=[reviewed_by_id])
-    property_ref: Mapped["Property"] = relationship(back_populates="payments")
+    property_ref: Mapped["Property | None"] = relationship(back_populates="payments")
 
     __table_args__ = (
         CheckConstraint("amount > 0", name="ck_payments_amount_positive"),

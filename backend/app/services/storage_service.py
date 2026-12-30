@@ -7,7 +7,7 @@ from fastapi import UploadFile
 from PIL import Image, UnidentifiedImageError
 
 from app.core.config import get_settings
-from app.core.exceptions import BadRequestError
+from app.core.exceptions import BadRequestError, ServiceUnavailableError
 from app.services.supabase_storage import SupabaseStorageClient
 
 logger = logging.getLogger("libreinmuebles")
@@ -46,14 +46,31 @@ class StorageService:
         directory.mkdir(parents=True, exist_ok=True)
         return directory
 
-    def save(self, file: UploadFile, property_id: int) -> str:
+    def read_bounded(self, file: UploadFile) -> bytes:
+        """Lee como máximo `max_upload_mb + 1` bytes en memoria (nunca todo un body gigante)."""
+        max_bytes = get_settings().max_upload_mb * 1024 * 1024
+        try:
+            content = file.file.read(max_bytes + 1)
+        finally:
+            try:
+                file.file.seek(0)
+            except OSError:
+                pass
+        if len(content) > max_bytes:
+            raise BadRequestError(
+                f"La imagen supera el tamaño máximo de {get_settings().max_upload_mb} MB."
+            )
+        return content
+
+    def save(self, file: UploadFile, property_id: int, content: bytes | None = None) -> str:
         settings = get_settings()
         content_type = file.content_type or ""
         if content_type not in ALLOWED_CONTENT_TYPES:
             raise BadRequestError("Formato de imagen no permitido. Usá JPG, PNG o WebP.")
 
         max_bytes = settings.max_upload_mb * 1024 * 1024
-        content = file.file.read(max_bytes + 1)
+        if content is None:
+            content = self.read_bounded(file)
         if len(content) > max_bytes:
             raise BadRequestError(f"La imagen supera el tamaño máximo de {settings.max_upload_mb} MB.")
         if not content:
@@ -75,6 +92,7 @@ class StorageService:
         if self._is_supabase_enabled():
             path = f"{property_id}/{stored_name}"
             bucket = settings.supabase_storage_bucket
+            # Si Supabase falla, lanza StorageApiError que el handler global traduce a 503.
             self._supabase_client().upload(
                 bucket,
                 path,
@@ -83,8 +101,14 @@ class StorageService:
             )
             return self._supabase_client().public_url(bucket, path)
 
-        path = self._property_dir(property_id) / stored_name
-        path.write_bytes(content)
+        try:
+            path = self._property_dir(property_id) / stored_name
+            path.write_bytes(content)
+        except OSError as exc:
+            logger.warning("No se pudo escribir imagen local en disco: %s", exc)
+            raise ServiceUnavailableError(
+                "No se pudo guardar la imagen en el servidor. Intentá de nuevo en unos minutos."
+            ) from exc
         return f"/uploads/{property_id}/{stored_name}"
 
     @staticmethod
@@ -102,8 +126,11 @@ class StorageService:
         if not url:
             return
         if url.startswith("/uploads/"):
-            candidates = self.base_dir / url.removeprefix("/uploads/")
-            Path(candidates).unlink(missing_ok=True)
+            try:
+                candidates = self.base_dir / url.removeprefix("/uploads/")
+                Path(candidates).unlink(missing_ok=True)
+            except OSError as exc:  # limpieza best-effort
+                logger.warning("No se pudo eliminar archivo local %s: %s", url, exc)
             return
         if self._is_supabase_enabled():
             settings = get_settings()
@@ -116,11 +143,18 @@ class StorageService:
                     logger.warning("No se pudo eliminar el objeto %s en Supabase: %s", path, exc)
             return
         logger.warning(
-            "No se pudo eliminar la imagen remota %s (Supabase no configurado)", url)
+            "No se pudo eliminar la imagen remota %s (Supabase no configurado)", url
+        )
 
     def delete_property_dir(self, property_id: int) -> None:
         directory = self.base_dir / str(property_id)
-        if directory.is_dir():
-            for child in directory.iterdir():
-                child.unlink(missing_ok=True)
-            directory.rmdir()
+        try:
+            if directory.is_dir():
+                for child in directory.iterdir():
+                    try:
+                        child.unlink(missing_ok=True)
+                    except OSError:
+                        logger.warning("No se pudo borrar archivo residual %s", child)
+                directory.rmdir()
+        except OSError as exc:  # limpieza best-effort
+            logger.warning("No se pudo limpiar el directorio %s: %s", directory, exc)

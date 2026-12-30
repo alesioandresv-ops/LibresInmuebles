@@ -233,15 +233,24 @@ export default function Messages() {
                       </div>
 
                       {tab === "inbox" && (
-                        <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                          <span className="text-gray-500">
-                            Contacto del interesado:{" "}
-                            <a href={`mailto:${senderContact}`} className="text-brand-600 underline">
-                              {senderContact}
-                            </a>
-                            {inq.sender_phone && <> · {inq.sender_phone}</>}
-                          </span>
-                          {inq.sender_phone && (
+                        <div className="mt-3 flex flex-wrap gap-2 text-xs items-center">
+                          {senderContact || inq.sender_phone ? (
+                            <span className="text-gray-500">
+                              Contacto del interesado:{" "}
+                              {senderContact ? (
+                                <a href={`mailto:${senderContact}`} className="text-brand-600 underline">
+                                  {senderContact}
+                                </a>
+                              ) : null}
+                              {senderContact && inq.sender_phone ? " · " : null}
+                              {inq.sender_phone || ""}
+                            </span>
+                          ) : (
+                            <span className="text-gray-500">
+                              Respondé por este chat: le llegará el aviso por email.
+                            </span>
+                          )}
+                          {inq.sender_phone && whatsappLink && (
                             <a
                               href={whatsappLink}
                               target="_blank"
@@ -255,13 +264,19 @@ export default function Messages() {
                       )}
                       {tab !== "inbox" && (
                         <div className="mt-3 flex flex-wrap gap-2 text-xs items-center">
-                          <a
-                            href={`mailto:${inq.recipient_email}`}
-                            className="text-brand-600 hover:underline"
-                          >
-                            Responder por email
-                          </a>
-                          {inq.recipient_phone && (
+                          {inq.recipient_email ? (
+                            <a
+                              href={`mailto:${inq.recipient_email}`}
+                              className="text-brand-600 hover:underline"
+                            >
+                              Responder por email
+                            </a>
+                          ) : (
+                            <span className="text-gray-500">
+                              La conversación continúa acá o por WhatsApp (si está habilitado).
+                            </span>
+                          )}
+                          {inq.recipient_phone && whatsappLink && (
                             <a
                               href={whatsappLink}
                               target="_blank"

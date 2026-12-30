@@ -4,7 +4,10 @@ services:
     runtime: python
     rootDir: backend
     buildCommand: pip install -r requirements.txt
-    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    # Uvicorn abre $PORT al instante. Las migraciones corren en segundo plano desde
+    # el lifespan de la app (con advisory lock y reintentos): si Postgres está lento
+    # o Supabase recién se reanuda, el deploy NO falla esperando a la base.
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     plan: free
     healthCheckPath: /health
     envVars:

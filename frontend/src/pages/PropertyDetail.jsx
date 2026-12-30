@@ -66,14 +66,17 @@ export default function PropertyDetail() {
 
   useEffect(() => {
     if (!property) return undefined;
+    const origin = window.location.origin;
     const listing = {
       "@context": "https://schema.org",
       "@type": "RealEstateListing",
       name: property.title,
       description: property.description,
-      url: `${window.location.origin}/properties/${property.id}`,
+      url: `${origin}/properties/${property.id}`,
       datePosted: property.created_at,
-      image: (property.images ?? []).map((img) => assetUrl(img.url)),
+      image: (property.images ?? [])
+        .map((img) => (img.url ? new URL(assetUrl(img.url), origin).href : null))
+        .filter(Boolean),
       address: {
         "@type": "PostalAddress",
         streetAddress: property.address ? `${property.address}, ${property.neighborhood ?? ""}` : (property.neighborhood ?? ""),
@@ -344,7 +347,11 @@ export default function PropertyDetail() {
                   {contact?.email && <p>{contact.email}</p>}
                   {contact?.phone && <p>Tel: {contact.phone}</p>}
                   {!contact?.email && !contact?.phone && (
-                    <p className="text-gray-500">Sin datos de contacto adicionales.</p>
+                    <p className="text-gray-500">
+                      {contact?.allow_whatsapp && whatsappHref
+                        ? "Podés escribir por WhatsApp o enviar tu consulta desde acá."
+                        : "Sin datos de contacto adicionales."}
+                    </p>
                   )}
                   {!contact?.email && (
                     <p className="text-xs text-gray-500">

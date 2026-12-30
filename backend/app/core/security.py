@@ -9,12 +9,29 @@ JWT_ALGORITHM = "HS256"
 PASSWORD_RESET_EXPIRE_MINUTES = 15
 
 
+# Hash bcrypt válido (cost 12) usado para igualar tiempos cuando el email no existe
+# o la cuenta no es staff, evitando enumeración por timing.
+DUMMY_PASSWORD_HASH = "$2b$12$rybN/JNWCgTNJyUcy9hL2ehMMFJTQR4/ZJQUTtXsBdxwWckENS6em"
+
+
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
-def verify_password(password: str, password_hash: str) -> bool:
-    return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
+def verify_password(password: str, password_hash: str | None) -> bool:
+    raw = password.encode("utf-8")
+    if len(raw) > 72 or not password_hash:
+        return False
+    try:
+        return bcrypt.checkpw(raw, password_hash.encode("utf-8"))
+    except (ValueError, TypeError):
+        return False
+
+
+def verify_password_constant_time(password: str, password_hash: str | None) -> bool:
+    """Verifica la contraseña; si no hay hash real corre bcrypt contra un dummy."""
+    ok = verify_password(password, password_hash or DUMMY_PASSWORD_HASH)
+    return bool(password_hash) and ok
 
 
 def password_fingerprint(password_hash: str) -> str:

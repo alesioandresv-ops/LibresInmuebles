@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -86,13 +86,14 @@ def become_owner(
 def forgot_password(
     data: ForgotPasswordRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ) -> dict:
     ip = request.client.host if request.client else "desconocido"
     settings = get_settings()
     _enforce(f"forgot:{ip}", max(1, settings.rate_limit_register_per_minute))
     _enforce(f"forgot:{ip}:{data.email}", 3)
-    AuthService(db).request_password_reset(data.email)
+    AuthService(db).request_password_reset(data.email, background_tasks)
     return {"detail": "Si el email está registrado, enviamos un enlace para restablecer tu contraseña."}
 
 

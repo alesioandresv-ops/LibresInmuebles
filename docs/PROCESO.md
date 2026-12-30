@@ -21,7 +21,8 @@ La guía técnica de referencia (arquitectura, comandos, gotchas de deploy) vive
 
 - **Producción**: API en `https://libreinmuebles-api.onrender.com` (Render Free) · SPA en `https://libres-inmuebles.vercel.app` (Vercel) · Postgres + Storage en Supabase.
 - **Repo**: monorepo `backend/` (FastAPI + SQLAlchemy 2 + Alembic) y `frontend/` (React 19 + Vite + Tailwind v4 + Vitest). Rama `main`.
-- **Último estado verificado** (05/12/2026): **141 tests backend verdes** · publicación inmediata dentro del límite de 3 (revisión manual solo al exceder, anti-spam) · publicación gratuita + control anti-inmobiliaria vigentes · SMTP cargado en Render.
+- **Último estado verificado** (30/12/2026): producción restablecida tras pausa de Supabase Free (reanudado manualmente) y blindaje de arranque/keep-alive desplegado. Detalle completo en la entrada del 30/12/2026 al final de la bitácora.
+- **Estado previo** (05/12/2026): **141 tests backend verdes** · publicación inmediata dentro del límite de 3 (revisión manual solo al exceder, anti-spam) · publicación gratuita + control anti-inmobiliaria vigentes · Brevo API HTTPS cargado en Render.
 - **Estado previo** (23/11/2026): 137 tests backend · 53 frontend · `npm run build` OK · `alembic upgrade head` hasta `d5e6f7a8b9c0`.
 - **Estados vendida/alquilada** (07/11/2026): nueva sesión — ver entrada al final de la bitácora.
 - **Páginas legales** (14/10/2026): `/terminos` y `/privacidad` publicadas con los datos del titular cargados (ver sesión 7).
@@ -350,3 +351,60 @@ Pedido: que la publicación **no desaparezca** cuando se concreta la operación,
 - **Tests**: `test_admin.py` reescrito en el circuito de revisión (publicación inmediata dentro del límite, cola al exceder, republicar gratis, edición dentro/fuera del límite, destacados, panel); `test_owner_policy.py` sin cambios de fondo. **141 tests backend en verde**.
 - **Doc**: `docs/manual-usuario.md` y textos de UI alineados. Sin migraciones (no cambió el esquema).
 - **Pendiente de deploy**: cambiar `PUBLICATION_REVIEW_REQUIRED` en Render **no es necesario** (la lógica ya no depende de ese flag para los primeros 3 avisos); quedará `true` y solo gatilla la cola para publicaciones sobre el límite.
+
+## 2026-12-30 — Caída por pausa de Supabase, keep-alive diurno y blindaje integral (backend, SPA y admin)
+
+### Incidente en producción y causa raíz
+
+- **Síntoma**: la API en Render dejó de responder o fallaban las consultas y las fotos.
+- **Causa raíz confirmada**: el proyecto de **Supabase Free** (`hxgryjxtoycrlzwuemme`, región `sa-east-1`) se **pausó automáticamente por inactividad de Postgres**. El monitor de UptimeRobot pingueaba `/health` cada 5 min, que **no ejecuta ninguna query contra la base**: eso mantenía el proceso de Render despierto (y consumiendo ~720 h/mes del pool de 750 h), pero para Supabase no había actividad en Postgres durante días → pausa del proyecto (afecta también a Storage).
+- **Recuperación manual**: el usuario hizo clic en **Resume project** en Supabase; se verificó en producción `/health` 200, `smoke_prod` OK y foto de Storage devolviendo 200 (~03:18 UTC). Se habilitó GitHub Actions en `alesioandresv-ops/LibresInmuebles`.
+
+### Cambios de arquitectura y resiliencia (Backend)
+
+- **Healthchecks separados** (`routes/health.py`):
+  - `/health` sigue siendo liveness puro (no toca BD, ideal para `healthCheckPath` de Render).
+  - `/health/db` (y alias `/ready`) hace `SELECT id FROM properties LIMIT 1` real: prueba que Postgres responde **y** genera actividad en Supabase para evitar la auto-pausa. Devuelve 200 o **503 con `Retry-After`** (`15` en fallo de BD, `30` en migraciones con error) y `Cache-Control: no-store`, sin filtrar detalles del error SQL. Rate limit 120/min por IP.
+- **Arranque desacoplado de migraciones**: antes `startCommand` corría `alembic upgrade head` **antes** de levantar `uvicorn`: si Postgres estaba dormido o pausado, el deploy fallaba y Render no dejaba arrancar la instancia. Ahora `render.yaml` y `Procfile` ejecutan **solo `uvicorn`**, que abre `$PORT` al instante. `lifespan` lanza `start_background_migrations()` (`core/migrations.py`): thread daemon, `pg_try_advisory_lock` (`730194825631`) para serializar entre instancias, backoff `(10,20,30,60,60,60)` ante `OperationalError`/`InterfaceError`/`MigrationLockTimeout`, y estado consultable vía `get_migration_status()` (reflejado en `/health/db`). Nuevo flag `DB_AUTO_MIGRATE` (default `true`, `false` en tests). `alembic/env.py` respeta loggers existentes (`disable_existing_loggers=False`) y escapa `%` (`%%`).
+- **Pool y timeouts de Postgres** (`core/database.py`): `connect_timeout=10`, `statement_timeout=30s`, `lock_timeout=10s`, `idle_in_transaction_session_timeout=60s`, `pool_pre_ping=True`, `pool_size=5`, `max_overflow=5`, `pool_timeout=20`, `pool_recycle=300` (configurables por env). Evita que conexiones colgadas tras una reanudación de Supabase bloqueen los workers para siempre. En SQLite se fuerza `PRAGMA foreign_keys=ON`.
+- **Rate limiting acotado** (`api/ratelimit.py`): `rate_allow(identity, limit, window_seconds=60)` con 64 locks *striped*, purga de entradas inactivas (>1 h) cada 200 llamadas y **tope duro de 10 000 identidades** (evita OOM si alguien rota IPs/identificadores). `RATE_LIMIT_ENABLED` ahora es `True` por defecto. Se desactiva en tests junto con reset de flags en `conftest.py` (`clear_rate_limits()`).
+- **Seguridad en login y admin `/api/admin`**:
+  - `verify_password_constant_time` ejecuta bcrypt incluso para email inexistente (hash dummy válido de 60 chars) → mitiga enumeración de cuentas por tiempo de respuesta, tanto en `/auth/login` como en `/api/admin/login`.
+  - `/api/admin/login` devuelve siempre 401 `"Email o contraseña incorrectos."` (ya no distingue usuario inexistente, clave errónea ni cuenta no-staff) y aplica rate limit por IP (8/min) y por IP+email (4/min).
+  - `list_users` es estrictamente **solo lectura**: ya no reescribe ni commitea emails corruptos en GET (usa placeholder solo en la serialización de salida si `EmailStr` falla).
+  - Guardias en `update_user`/`delete_user`/`reset_password`: no autobaneo ni auto-quitarse staff, ni borrarse a sí mismo; la cuenta institucional no se puede desactivar ni borrar; un admin no puede desactivar, quitar staff, borrar ni resetear la clave de **otro** admin.
+- **Integridad transaccional y pagos**:
+  - Se quitó `delete-orphan` de `Property.payments`. Antes de borrar publicaciones se hace `UPDATE payments SET property_id = NULL` explícito (la FK tiene `ondelete="CASCADE"`) dentro de **una única transacción** (`PropertyService._delete_property_atomic`), junto con replies, consultas, reportes e imágenes. Si el commit falla → rollback completo y la publicación sigue intacta con sus pagos.
+  - `admin delete_user` ahora hace **una sola transacción SQL** (sin `print` ni fallback que renombraba emails a `deleted+...`): borra replies del usuario **y** los hilos que inició en casas de terceros (con sus respuestas) y los hilos de sus propiedades, reportes, pagos propios, propiedades e imágenes, y conserva los **pagos de terceros** con `property_id=NULL` y `reviewed_by_id=NULL`. El email queda libre para volver a registrarse. Los archivos de storage se borran **después** del commit (best-effort, logueado).
+  - `add_image` lee una sola vez acotada en memoria (`read_bounded`), aplica tope `MAX_IMAGES_PER_PROPERTY` (default **12**, error 400 en español) y si el commit falla borra el objeto recién subido a Supabase para no dejar huérfanos. Los borrados de imágenes limpian storage tras el commit sin romper la respuesta si falla la limpieza.
+- **Errores de storage y excepciones**: `supabase_storage.py` envuelve fallos de red/timeout/HTTP en `StorageApiError`, que se traduce a **503 en español** con `Retry-After: 15`. Nuevo `ServiceUnavailableError`. `IntegrityError` devuelve 409 genérico en español sin exponer SQL. Catch-all 500 genérico.
+- **Correos fuera del request**: `forgot_password`, `create_inquiry` y `create_reply` envían emails con `BackgroundTasks` de FastAPI (no bloquean la respuesta HTTP si Brevo tarda), escapan HTML con `html.escape` y capturan strings antes de cerrar la sesión de BD.
+- **Privacidad institucional**: el email y teléfono de la cuenta institucional se ocultan también en `/inquiries/sent` (`recipient_email`/`recipient_phone`) y `/inquiries/inbox` (`sender_email`/`sender_phone`), además del detalle de publicación.
+- **Rendimiento y consultas**: `PropertyService._ensure_no_duplicate_listing` pre-filtra por SQL (título del dueño normalizado en Python tras candidatos SQL; teléfonos de otros dueños por últimos 6/4/2 dígitos + comparación normalizada) en lugar de traer toda la tabla. `PaymentService.list_all` usa `joinedload` en `payer`, `property_ref`, `reviewer` (sin N+1).
+
+### Cambios en Frontend SPA (`frontend/`) y Panel Admin (`admin-panel/`)
+
+- **`api/client.js`**: timeout default **75 s** (cubre cold starts de Render), **reintento automático solo en GET** (1 vez, configurable `retries`/`retryDelayMs`) ante timeout, `TypeError` de red o status 502/503/504 — **nunca** reintenta POST/PUT/DELETE para no duplicar publicaciones/mensajes ni reintenta 401. Mensajes de red y 502/503/504 en español ("puede estar arrancando…"). Parseo JSON protegido con `try/catch` (respuestas HTML de proxy no rompen con `SyntaxError`).
+- **Sesión resiliente (`AuthContext.jsx` + `Protected.jsx`)**: si `GET /auth/me` falla por timeout, red o 5xx, **ya no borra el token ni manda al login**; guarda `sessionError` y expone `retrySession`. Los guards (`PublicOnly`, `RequireAuth`, `RequireOwner`, `RequireStaff`) muestran tarjeta **"No pudimos verificar tu sesión"** con botones **Reintentar** y **Cerrar sesión**. Solo un 401 real cierra sesión.
+- **Otros fixes frontend**:
+  - `legal.js` `templateDownloadUrl` usa `assetUrl(...)` apuntando a la API (antes devolvía `/legal/templates/...` relativo y en Vercel el rewrite `/(.*) → /index.html` descargaba el HTML de la SPA en vez del archivo legal).
+  - `Moderation.jsx`: pestaña "Todos" (`status === ""`) ya no filtraba todo a lista vacía; actualiza `total` al sacar items del filtro y usa `setBusyId(r.id)` también al finalizar la publicación (evitaba estados de botón cruzados).
+  - `PropertyDetail.jsx`: imágenes del JSON-LD `RealEstateListing` se normalizan a URL absoluta con `window.location.origin`. Cuando `contact.email`/`contact.phone` vienen ocultos (cuenta institucional), el texto orienta a escribir por WhatsApp (que usa `contact.whatsapp` del aviso y sigue disponible) o por el formulario.
+  - `Messages.jsx`: cuando `sender_email` o `recipient_email` vienen ocultos por privacidad institucional ya no se renderiza un enlace roto `mailto:null`; se ofrece continuar por el chat o WhatsApp del aviso (solo si está cargado).
+  - `Home.jsx`: eliminado `ref` `initial` sin uso. `Publish.jsx` y `EditProperty.jsx` alineados al tope de **12 fotos** con aviso y bloqueo en UI.
+- **Panel Admin (`admin-panel/`, servido en `/admin/` desde `backend/app/admin_dist`)**:
+  - `client.js` con timeout 75 s, 1 reintento GET, errores de red/timeout en **español** (antes decía literalmente `"Timeout"` o `Failed to fetch` en inglés) y JSON seguro.
+  - `AuthContext.jsx` hidrata `user` al recargar la página llamando a `GET /auth/me` cuando hay `admin_token` guardado (antes tras un F5 `user` quedaba en `null`, no se veía el email en el menú y un token no-staff pasaba el guard). `RequireStaff` verifica `loading`, `sessionError` con opción de reintentar y que `user.is_staff` sea `true`.
+  - Recompilado con `npm run build` en `backend/app/admin_dist` (versionado en git).
+
+### Keep-alive diurno (07:00–00:59 Argentina) y límites del plan gratuito
+
+- Nuevo workflow `.github/workflows/keep-alive.yml`: cron `*/10 10-23,0-3 * * *` (UTC) = **07:00 a 00:59 hora Argentina** cada 10 min (~18 h/día ≈ **540 h/mes**) golpeando `https://libreinmuebles-api.onrender.com/health/db` con `curl` y reintentos, más disparo manual `workflow_dispatch`. Deja de madrugada (01:00–06:59 ART) sin pings para que Render duerma y ahorre horas dentro del pool de **750 h/mes** que se comparte con `Tempus`.
+- **Importante sobre UptimeRobot**: si el monitor existente sigue pingueando `/health` cada 5 min **las 24 h**, Render nunca dormirá (≈720 h/mes) y podría consumir el pool compartido. Además `/health` solo no evita la pausa de Supabase (ya no importa porque `/health/db` sí toca la BD). Recomendación documentada al usuario: pausar UptimeRobot o restringirlo a horario diurno (o apuntarlo a `/health/db` en horario).
+- **Limitaciones de GitHub Actions cron**: puede correr con algunos minutos de demora en horas pico y GitHub **desactiva los workflows `schedule` tras 60 días sin commits** en el repo (se reactivan con un push o *Run workflow*). Pushear archivos bajo `.github/workflows/` requiere scope OAuth `workflow` (se gestionó `gh auth refresh --scopes workflow`).
+
+### Verificación
+
+- **156 tests backend verdes** (`pytest tests -q`, 9 min 27 s en esta máquina; incluye los 14 casos nuevos de `tests/test_reliability.py` + verificación extra del inbox institucional). Se limpiaron además 2 nombres duplicados en `test_admin.py` y una aserción tautológica en `test_payments.py`.
+- **60 tests frontend verdes** (`vitest run`, 8 archivos) y `npm run build` de producción OK (también `admin-panel` recompilado en `backend/app/admin_dist`).
+- Alembic: una sola cabeza (`d5e6f7a8b9c0`), `alembic upgrade head` aplicado desde cero sobre SQLite temporal sin errores. YAML del workflow validado.

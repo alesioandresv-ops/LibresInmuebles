@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.models import Inquiry, User
 from app.schemas.communication import (
@@ -21,6 +22,9 @@ router = APIRouter(tags=["communication"])
 def _inquiry_out(inquiry: Inquiry) -> InquiryOut:
     image = next((img for img in inquiry.property.images if img.is_primary), None)
     owner = inquiry.property.owner
+    # La cuenta institucional publica por terceros: su email y teléfono personales
+    # no se exponen en los listados de consultas (igual que en `contact` del aviso).
+    institutional = owner.email.strip().lower() == get_settings().institutional_email_normalized
     return InquiryOut(
         id=inquiry.id,
         property_id=inquiry.property_id,
@@ -32,8 +36,8 @@ def _inquiry_out(inquiry: Inquiry) -> InquiryOut:
         replies=inquiry.replies,
         is_read=inquiry.is_read,
         created_at=inquiry.created_at,
-        recipient_email=owner.email,
-        recipient_phone=owner.phone,
+        recipient_email=None if institutional else owner.email,
+        recipient_phone=None if institutional else owner.phone,
         recipient_first_name=owner.first_name,
         recipient_last_name=owner.last_name,
     )
@@ -41,10 +45,13 @@ def _inquiry_out(inquiry: Inquiry) -> InquiryOut:
 
 def _inquiry_owner_out(inquiry: Inquiry) -> InquiryOwnerOut:
     out = _inquiry_out(inquiry).model_dump()
+    institutional_sender = (
+        inquiry.sender.email.strip().lower() == get_settings().institutional_email_normalized
+    )
     return InquiryOwnerOut(
         **out,
-        sender_email=inquiry.sender.email,
-        sender_phone=inquiry.sender.phone,
+        sender_email=None if institutional_sender else inquiry.sender.email,
+        sender_phone=None if institutional_sender else inquiry.sender.phone,
     )
 
 
@@ -61,10 +68,11 @@ def _paginated(items, total, page, limit) -> Paginated:
 @router.post("/inquiries", response_model=InquiryOut, status_code=status.HTTP_201_CREATED, summary="Enviar consulta al dueño")
 def create_inquiry(
     data: InquiryCreate,
+    background_tasks: BackgroundTasks,
     current: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> InquiryOut:
-    inquiry = CommunicationService(db).create_inquiry(current, data)
+    inquiry = CommunicationService(db).create_inquiry(current, data, background_tasks)
     return _inquiry_out(inquiry)
 
 
@@ -117,10 +125,11 @@ def inquiry_detail(
 def create_inquiry_reply(
     inquiry_id: int,
     data: InquiryReplyCreate,
+    background_tasks: BackgroundTasks,
     current: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> InquiryOwnerOut:
-    inquiry = CommunicationService(db).create_reply(current, inquiry_id, data)
+    inquiry = CommunicationService(db).create_reply(current, inquiry_id, data, background_tasks)
     return _inquiry_owner_out(inquiry)
 
 

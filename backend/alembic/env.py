@@ -7,19 +7,24 @@ from alembic import context
 
 from app import models  # noqa: F401  (registra todas las tablas en Base.metadata)
 from app.core.config import get_settings
-from app.core.database import Base
+from app.core.database import Base, postgres_connect_args
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
 
+settings = get_settings()
+
 # La URL de BD proviene de app.core.config (variables de entorno / .env)
-config.set_main_option("sqlalchemy.url", get_settings().database_url_resolved)
+# ConfigParser interpreta '%' como interpolación: hay que escaparlo como '%%'
+# para passwords URL-encoded (p. ej. '%40' por '@').
+config.set_main_option("sqlalchemy.url", settings.database_url_resolved.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
-# This line sets up loggers basically.
+# disable_existing_loggers=False es clave cuando Alembic corre dentro del proceso
+# de la API (auto-migración en segundo plano): si no, apaga loggers de uvicorn/app.
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 
@@ -60,10 +65,16 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
+    url = settings.database_url_resolved
+    extra_kwargs = {}
+    if not url.startswith("sqlite"):
+        extra_kwargs["connect_args"] = postgres_connect_args(settings, for_migration=True)
+
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        **extra_kwargs,
     )
 
     with connectable.connect() as connection:

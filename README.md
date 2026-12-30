@@ -97,7 +97,7 @@ models + base de datos (Postgres en prod / SQLite en dev y tests)
 
 ### Frontend: capa API
 
-`src/api/client.js` centraliza las llamadas: token en `localStorage`, timeout de 40 s con `AbortController`, cierre de sesión automático ante 401 (evento `auth:unauthorized`) y `assetUrl()` para servir imágenes subidas. Los wrappers por dominio (`auth.js`, `properties.js`, `comms.js`, `moderation.js`, `legal.js`) se usan desde las páginas.
+`src/api/client.js` centraliza las llamadas: token en `localStorage`, timeout de 75 s con `AbortController`, 1 reintento automático solo en peticiones `GET` ante cortes de red, timeout o 502/503/504, cierre de sesión automático solo ante 401 (evento `auth:unauthorized`) y `assetUrl()` para servir imágenes y descargas. Si la verificación inicial de sesión falla por un error transitorio (p. ej. cold start), la app conserva el token y ofrece reintentar. Los wrappers por dominio (`auth.js`, `properties.js`, `comms.js`, `moderation.js`, `legal.js`) se usan desde las páginas.
 
 ---
 
@@ -173,7 +173,8 @@ Documentación interactiva en desarrollo: `http://127.0.0.1:8000/docs` (desactiv
 |---|---|---|
 | GET | `/legal/templates` | Público |
 | GET | `/legal/templates/{slug}/download` | Público (`.doc` editable) |
-| GET | `/health` | Público (health check del hosting) |
+| GET | `/health` | Público (liveness ligero del hosting; no toca la BD) |
+| GET | `/health/db` (alias `/ready`) | Público (readiness: query real a Postgres + estado de migraciones; usado por el keep-alive) |
 
 ---
 
@@ -226,7 +227,7 @@ Stack 100 % gratis, operativo:
 
 | Componente | Rol |
 |---|---|
-| **Render** (web service) | API FastAPI. En cada deploy ejecuta automáticamente `alembic upgrade head` y luego inicia uvicorn. |
+| **Render** (web service) | API FastAPI. Inicia `uvicorn` de inmediato (abre `$PORT` sin esperar a la BD) y corre las migraciones Alembic en un hilo en segundo plano con advisory lock y reintentos. |
 | **Supabase** | Postgres (vía *session pooler* `postgresql://postgres.<ref>@aws-0-<region>.pooler.supabase.com:5432/postgres`) y Storage para las fotos (bucket público `properties`). |
 | **Vercel** | SPA React servida desde `frontend/` (build `npm run build`, salida `dist`, rewrite SPA). |
 
@@ -234,10 +235,10 @@ Stack 100 % gratis, operativo:
 
 Notas operativas:
 
-- **Migraciones**: corren solas al arrancar. Los cambios de esquema van siempre por migraciones Alembic; no tocar tablas a mano en la base de producción.
-- **Fotos**: en producción se almacenan en Supabase Storage (durable). Sin la configuración `SUPABASE_PROJECT_URL`/`SUPABASE_SERVICE_ROLE_KEY` el sistema cae al filesystem local, que en Render es efímero. Bootstrap del bucket: `python -m app.scripts.setup_storage_bucket`.
+- **Migraciones**: corren solas en segundo plano al arrancar (`DB_AUTO_MIGRATE=true` por defecto; `core/migrations.py`). Si migraciones quedan en error tras los reintentos, `/health/db` responde 503. Los cambios de esquema van siempre por migraciones Alembic; no tocar tablas a mano en la base de producción.
+- **Fotos**: en producción se almacenan en Supabase Storage (durable). Sin la configuración `SUPABASE_PROJECT_URL`/`SUPABASE_SERVICE_ROLE_KEY` el sistema cae al filesystem local, que en Render es efímero. Bootstrap del bucket: `python -m app.scripts.setup_storage_bucket`. Máximo 12 fotos por publicación (`MAX_IMAGES_PER_PROPERTY`).
 - **Conectividad a Postgres**: usar siempre el *session pooler* (IPv4). El host directo `db.<ref>.supabase.co` es IPv6-only e inalcanzable desde Render; `config.py` lo detecta y lo advierte en el log.
-- **Cold start**: el plan free de Render pone la instancia en reposo tras ~15 min sin tráfico; la primera solicitud tarda 40-60 s. Un monitor de UptimeRobot sobre `GET /health` (cada 5 min) la mantiene activa.
+- **Cold start y keep-alive**: el plan free de Render pone la instancia en reposo tras ~15 min sin tráfico HTTP externo (la primera solicitud tarda 40-60 s) y **Supabase Free pausa Postgres tras 7 días sin queries** (aunque `/health` esté respondiendo 200). Por eso existe `/health/db` (ejecuta `SELECT id FROM properties LIMIT 1`) y el workflow `.github/workflows/keep-alive.yml` que lo pinguea cada 10 min **solo entre las 07:00 y las 00:59 hora Argentina** (~540 h/mes, compartiendo el pool de 750 h/mes de Render con otros servicios). Si UptimeRobot sigue pingueando `/health` cada 5 min durante la madrugada, Render no llegará a dormir (~720 h/mes); conviene pausarlo de noche o acotarlo al horario diurno. GitHub deshabilita crons tras 60 días sin actividad en el repo (se reactivan con un push o desde Actions → *Run workflow*).
 - **Moderadores**: otorgar rol de staff con `python -m app.scripts.make_staff <email>` (o declarando `STAFF_EMAILS`).
 - **Correo transaccional**: en producción se usa la API HTTPS de Brevo (`BREVO_API_KEY` en Render → Environment), porque Render Free bloquea los puertos SMTP salientes. Con `SMTP_HOST` vacío (y sin API key) los correos solo se loguean (`[EMAIL DEV]`); las credenciales nunca se versionan.
 

@@ -227,9 +227,8 @@ def test_staff_approves_publication_and_it_appears_in_feed(client):
     assert resp.json()["review_status"] == "aprobada"
 
     feed = c.get("/properties").json()
-    assert [item["id"] for item in feed["items"]][:3] == [
-        2, 3, prop["id"]
-    ] or prop["id"] in [item["id"] for item in feed["items"]]
+    assert feed["total"] == 4
+    assert {item["id"] for item in feed["items"]} == {prop["id"], prop["id"] - 1, prop["id"] - 2, prop["id"] - 3}
 
     # Aprobar dos veces → 409.
     assert review_property(c, admin, prop["id"], approve=True).status_code == 409
@@ -328,7 +327,7 @@ def test_editing_rejected_publication_returns_it_to_the_queue(client):
     assert mine[0]["review_note"] is None
 
 
-def test_cannot_review_without_staff(client):
+def test_cannot_review_pending_publication_without_staff(client):
     c, _TestSession = client
     get_settings().publication_review_required = True
     token = register(c, OWNER)
@@ -341,32 +340,7 @@ def test_cannot_review_without_staff(client):
     assert review_property(c, "", prop["id"], approve=True).status_code == 401
 
 
-def test_editing_rejected_publication_returns_it_to_the_queue(client):
-    c, TestSession = client
-    get_settings().publication_review_required = True
-    token = register(c, OWNER)
-    for i in range(3):
-        publish(c, token, dict(PROP, title=f"Casa para llenar el límite {i}"))
-    prop = publish(c, token, dict(PROP, title="Casa fuera del límite"))
-    admin = staff_token(c, TestSession)
-    review_property(c, admin, prop["id"], approve=False, note="Falta la dirección exacta")
-
-    resp = c.put(
-        f"/properties/{prop['id']}",
-        json={"description": "Casa en revisión, con la dirección exacta corregida."},
-        headers=auth(token),
-    )
-    assert resp.status_code == 200, resp.text
-    body = resp.json()
-    assert body["review_status"] == "pendiente"
-    assert body["review_note"] is None
-
-    mine = c.get("/properties/mine", headers=auth(token)).json()
-    assert mine[0]["review_status"] == "pendiente"
-    assert mine[0]["review_note"] is None
-
-
-def test_cannot_review_without_staff(client):
+def test_cannot_review_approved_publication_without_staff(client):
     c, _TestSession = client
     token = register(c, OWNER)
     prop = publish(c, token)

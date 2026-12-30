@@ -20,7 +20,6 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [retryKey, setRetryKey] = useState(0);
-  const initial = useRef(true);
   const resultsRef = useRef(null);
 
   const isFiltered = JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS);
@@ -73,7 +72,6 @@ export default function Home() {
 
   function handleFilterChange(next) {
     setFilters(next);
-    initial.current = false;
     setPage(1);
   }
 

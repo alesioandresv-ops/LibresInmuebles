@@ -2,20 +2,56 @@ import { useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 
+export function SessionConnectionError() {
+  const { sessionError, retrySession, logout } = useAuth();
+  return (
+    <div className="max-w-lg mx-auto px-4 py-16">
+      <div className="bg-white rounded-xl border border-amber-200 shadow-sm p-6 text-center">
+        <h2 className="text-lg font-bold text-brand-900">No pudimos verificar tu sesión</h2>
+        <p className="mt-2 text-sm text-gray-600">
+          {sessionError ||
+            "El servidor está tardando en responder (puede estar iniciándose tras unos minutos sin uso)."}
+        </p>
+        <p className="mt-2 text-xs text-gray-500">
+          Tu sesión sigue guardada: no hace falta volver a registrarte. Reintentá en unos segundos.
+        </p>
+        <div className="mt-5 flex items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => retrySession?.()}
+            className="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+          >
+            Reintentar
+          </button>
+          <button
+            type="button"
+            onClick={() => logout?.()}
+            className="rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:border-brand-500"
+          >
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function PublicOnly({ children }) {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, sessionError } = useAuth();
   const location = useLocation();
   if (loading) return null;
   if (isAuthenticated) {
     return <Navigate to={location.state?.from ?? "/"} replace />;
   }
+  if (sessionError) return <SessionConnectionError />;
   return children;
 }
 
 export function RequireAuth({ children }) {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, sessionError } = useAuth();
   const location = useLocation();
   if (loading) return null;
+  if (!isAuthenticated && sessionError) return <SessionConnectionError />;
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
@@ -116,16 +152,18 @@ function OwnerActivation() {
 }
 
 export function RequireOwner({ children }) {
-  const { isOwner, isStaff, loading } = useAuth();
+  const { isAuthenticated, isOwner, isStaff, loading, sessionError } = useAuth();
   if (loading) return null;
+  if (!isAuthenticated && sessionError) return <SessionConnectionError />;
   // El staff puede publicar y gestionar aunque su cuenta sea de buscador.
   if (!isOwner && !isStaff) return <OwnerActivation />;
   return children;
 }
 
 export function RequireStaff({ children }) {
-  const { isStaff, loading } = useAuth();
+  const { isAuthenticated, isStaff, loading, sessionError } = useAuth();
   if (loading) return null;
+  if (!isAuthenticated && sessionError) return <SessionConnectionError />;
   if (!isStaff) {
     return <Navigate to="/" replace />;
   }

@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, ResourceNotFoundError
@@ -126,7 +126,15 @@ class PaymentService:
         return payment
 
     def list_all(self, status: PaymentStatus | None, page: int, limit: int):
-        stmt = select(Payment).order_by(Payment.created_at.desc(), Payment.id.desc())
+        stmt = (
+            select(Payment)
+            .options(
+                joinedload(Payment.payer),
+                joinedload(Payment.property_ref),
+                joinedload(Payment.reviewer),
+            )
+            .order_by(Payment.created_at.desc(), Payment.id.desc())
+        )
         count_stmt = select(Payment)
         if status is not None:
             stmt = stmt.where(Payment.status == status)

@@ -17,7 +17,7 @@ const STEPS = [
 
 const MAX_PHOTO_MB = 8;
 const ALLOWED_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const MAX_PHOTOS = 6;
+const MAX_PHOTOS = 12;
 
 const initialForm = {
   operation_type: "",

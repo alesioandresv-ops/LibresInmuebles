@@ -286,7 +286,7 @@ def test_staff_payment_queue_and_review(client):
     assert body["total"] == 1
     item = body["items"][0]
     assert item["payer_email"] == OWNER["email"]
-    assert item["property_title"] is None or item["property_title"] is None  # crédito sin propiedad
+    assert item["property_title"] is None  # crédito histórico sin propiedad asociada
 
     resp = c.patch(
         f"/payments/{payment_id}/review",

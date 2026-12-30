@@ -3,7 +3,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import UploadFile
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -14,7 +14,7 @@ from app.core.exceptions import (
     ResourceNotFoundError,
 )
 from app.core.phones import normalize_phone
-from app.models import Property, PropertyImage, User
+from app.models import Inquiry, InquiryReply, Payment, Property, PropertyImage, Report, User
 from app.models.enums import (
     PropertyStatus,
     PublicationReviewStatus,
@@ -90,25 +90,52 @@ class PropertyService:
     def _ensure_no_duplicate_listing(
         self, owner_id: int, payload: dict, exclude_property_id: int | None = None
     ) -> None:
-        """Bloquea avisos repetidos por título (mismo dueño) o por contacto (otro dueño)."""
+        """Bloquea avisos repetidos por título (mismo dueño) o por contacto (otro dueño).
+
+        Filtra en SQL para no traer toda la tabla `properties` a memoria en cada alta
+        o edición: título solo entre publicaciones del propio dueño, y teléfono con
+        pre-filtro por fragmentos de dígitos seguido de comparación normalizada exacta.
+        """
         title = " ".join((payload.get("title") or "").split()).casefold()
         phone = normalize_phone(payload.get("contact_whatsapp"))
-        if not title and not phone:
-            return
-        stmt = select(Property.id, Property.owner_id, Property.title, Property.contact_whatsapp).where(
+        active_filter = (
             Property.status.in_((PropertyStatus.AVAILABLE, PropertyStatus.NEGOTIATION)),
             Property.review_status != PublicationReviewStatus.REJECTED,
         )
-        if exclude_property_id is not None:
-            stmt = stmt.where(Property.id != exclude_property_id)
-        for row in self.db.execute(stmt).all():
-            if phone and normalize_phone(row.contact_whatsapp) == phone and row.owner_id != owner_id:
-                raise ConflictError(
-                    "Ese número de WhatsApp ya aparece en otra publicación. "
-                    "Cada dueño publica sus propios inmuebles."
+
+        if title:
+            title_stmt = (
+                select(Property.title)
+                .where(Property.owner_id == owner_id, *active_filter)
+            )
+            if exclude_property_id is not None:
+                title_stmt = title_stmt.where(Property.id != exclude_property_id)
+            for (existing_title,) in self.db.execute(title_stmt).all():
+                if " ".join(existing_title.split()).casefold() == title:
+                    raise ConflictError("Ya tenés una publicación vigente con ese mismo título.")
+
+        if phone:
+            phone_stmt = (
+                select(Property.contact_whatsapp)
+                .where(
+                    Property.owner_id != owner_id,
+                    Property.contact_whatsapp.is_not(None),
+                    or_(
+                        Property.contact_whatsapp.like(f"%{phone[-6:]}%"),
+                        Property.contact_whatsapp.like(f"%{phone[-4:]}%"),
+                        Property.contact_whatsapp.like(f"%{phone[-2:]}%"),
+                    ),
+                    *active_filter,
                 )
-            if title and row.owner_id == owner_id and " ".join(row.title.split()).casefold() == title:
-                raise ConflictError("Ya tenés una publicación vigente con ese mismo título.")
+            )
+            if exclude_property_id is not None:
+                phone_stmt = phone_stmt.where(Property.id != exclude_property_id)
+            for (existing_whatsapp,) in self.db.execute(phone_stmt).all():
+                if normalize_phone(existing_whatsapp) == phone:
+                    raise ConflictError(
+                        "Ese número de WhatsApp ya aparece en otra publicación. "
+                        "Cada dueño publica sus propios inmuebles."
+                    )
 
     def _get_or_404(self, property_id: int) -> Property:
         prop = self.repo.get_by_id(property_id)
@@ -185,11 +212,67 @@ class PropertyService:
 
     def delete(self, user: User, property_id: int) -> None:
         prop = self._get_or_404(property_id)
-        self._ensure_owner(user, prop)
-        for image in prop.images:
-            self.storage.delete(image.url)
-        self.repo.delete(prop)
-        self._cleanup_dir(property_id)
+        if not user.is_staff:
+            self._ensure_owner(user, prop)
+        self._delete_property_atomic(prop)
+
+    def _delete_property_atomic(self, prop: Property) -> None:
+        """Borra la publicación en UNA sola transacción.
+
+        - Conserva el historial de pagos desvinculándolos (`property_id = NULL`).
+        - Borra hijos explícitamente en orden FK para no depender de cascadas ni de
+          `PRAGMA foreign_keys`.
+        - Los archivos de storage se borran DESPUÉS del commit (best-effort): nunca
+          quedan avisos sin fotos por un fallo a mitad de camino.
+        """
+        prop_id = prop.id
+        image_urls = [img.url for img in prop.images]
+        try:
+            prop_ids = select(Property.id).where(Property.id == prop_id)
+            inquiry_ids = select(Inquiry.id).where(Inquiry.property_id.in_(prop_ids))
+            self.db.execute(
+                delete(InquiryReply)
+                .where(InquiryReply.inquiry_id.in_(inquiry_ids))
+                .execution_options(synchronize_session=False)
+            )
+            self.db.execute(
+                delete(Inquiry)
+                .where(Inquiry.property_id.in_(prop_ids))
+                .execution_options(synchronize_session=False)
+            )
+            self.db.execute(
+                delete(Report)
+                .where(Report.property_id.in_(prop_ids))
+                .execution_options(synchronize_session=False)
+            )
+            self.db.execute(
+                update(Payment)
+                .where(Payment.property_id.in_(prop_ids))
+                .values(property_id=None)
+                .execution_options(synchronize_session=False)
+            )
+            self.db.execute(
+                delete(PropertyImage)
+                .where(PropertyImage.property_id.in_(prop_ids))
+                .execution_options(synchronize_session=False)
+            )
+            self.db.expire_all()
+            self.db.execute(
+                delete(Property)
+                .where(Property.id == prop_id)
+                .execution_options(synchronize_session=False)
+            )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
+        for url in image_urls:
+            try:
+                self.storage.delete(url)
+            except Exception as exc:  # noqa: BLE001 - limpieza best-effort post-commit
+                logger.warning("No se pudo borrar imagen %s tras commit: %s", url, exc)
+        self._cleanup_dir(prop_id)
 
     def mine(self, user: User) -> list[Property]:
         return self.repo.by_owner(user.id)
@@ -198,8 +281,8 @@ class PropertyService:
     def _cleanup_dir(property_id: int) -> None:
         try:
             StorageService().delete_property_dir(property_id)
-        except OSError:  # pragma: no cover - limpieza best-effort
-            logger.warning("No se pudo limpiar el directorio de la propiedad %s", property_id)
+        except Exception as exc:  # noqa: BLE001 - limpieza best-effort
+            logger.warning("No se pudo limpiar el directorio de la propiedad %s: %s", property_id, exc)
 
     def change_status(self, user: User, property_id: int, status) -> Property:
         prop = self._get_or_404(property_id)
@@ -255,8 +338,20 @@ class PropertyService:
     def add_image(self, user: User, property_id: int, file: UploadFile) -> PropertyImage:
         prop = self._get_or_404(property_id)
         self._ensure_owner(user, prop)
-        content = file.file.read()
-        file.file.seek(0)
+        settings = get_settings()
+
+        # Conteo fresco en BD (no depende de la colección cacheada en la sesión).
+        existing_count = self.db.execute(
+            select(func.count()).select_from(PropertyImage).where(PropertyImage.property_id == prop.id)
+        ).scalar_one()
+        if existing_count >= settings.max_images_per_property:
+            raise BadRequestError(
+                f"Cada publicación admite hasta {settings.max_images_per_property} fotos. "
+                "Eliminá alguna para subir otra."
+            )
+
+        # Una sola lectura acotada en memoria (máx. max_upload_mb + 1 bytes).
+        content = self.storage.read_bounded(file)
         digest = hashlib.sha256(content).hexdigest()
         duplicated = self.db.execute(
             select(PropertyImage.id)
@@ -271,14 +366,23 @@ class PropertyService:
             raise ConflictError(
                 "Esta foto ya aparece en otra publicación. Usá imágenes propias del inmueble."
             )
-        url = self.storage.save(file, property_id)
-        is_primary = len(prop.images) == 0
+        url = self.storage.save(file, property_id, content=content)
         image = PropertyImage(
-            property_id=prop.id, url=url, sha256=digest, orden=len(prop.images), is_primary=is_primary
+            property_id=prop.id,
+            url=url,
+            sha256=digest,
+            orden=existing_count,
+            is_primary=existing_count == 0,
         )
-        self.db.add(image)
-        self.db.commit()
-        self.db.refresh(image)
+        try:
+            self.db.add(image)
+            self.db.commit()
+            self.db.refresh(image)
+        except Exception:
+            self.db.rollback()
+            # No dejar objetos huérfanos ocupando el bucket de Supabase si falló el commit.
+            self.storage.delete(url)
+            raise
         return image
 
     def set_primary(self, user: User, property_id: int, image_id: int) -> PropertyImage:
@@ -317,5 +421,5 @@ class PropertyService:
         self.db.commit()
         try:
             self.storage.delete(url)
-        except OSError:  # pragma: no cover - limpieza best-effort
-            logger.warning("No se pudo eliminar el archivo de imagen %s", url)
+        except Exception as exc:  # noqa: BLE001 - limpieza best-effort post-commit
+            logger.warning("No se pudo eliminar el archivo de imagen %s: %s", url, exc)

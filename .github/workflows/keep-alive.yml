@@ -1,0 +1,39 @@
+name: keep-alive
+
+# Mantiene despiertos a Render (inbound HTTP) y Supabase (query real en /health/db)
+# solo dentro de la ventana 07:00–00:59 hora Argentina (UTC-3, sin horario de verano).
+#   07:00–20:59 ART  -> 10:00–23:59 UTC  (horas 10-23 UTC)
+#   21:00–00:59 ART  -> 00:00–03:59 UTC  (horas 0-3 UTC del día UTC siguiente)
+# Total: 18 h/día ≈ 540 h/mes, dejando margen dentro del pool Free de 750 h/mes de Render
+# para compartir con otros servicios (p. ej. Tempus).
+#
+# Notas:
+# - GitHub puede retrasar corridas programadas algunos minutos en horas pico (normal).
+# - GitHub deshabilita los cron tras 60 días sin actividad en el repo: basta con un push
+#   o entrar a Actions -> keep-alive -> "Run workflow" para reactivarlos.
+# - Se puede disparar manualmente en cualquier momento con workflow_dispatch.
+
+on:
+  schedule:
+    - cron: "*/10 10-23,0-3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Ping /health/db (con reintentos)
+        run: |
+          echo "Ping a $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          curl -fsS -m 90 --retry 3 --retry-delay 20 --retry-all-errors \
+            -H "User-Agent: libreinmuebles-keepalive/1.0" \
+            https://libreinmuebles-api.onrender.com/health/db
+          echo ""

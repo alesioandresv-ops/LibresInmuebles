@@ -111,7 +111,7 @@ describe("apiFetch", () => {
           options.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
         })
     );
-    const err = await apiFetch("/properties", { timeout: 5 }).catch((e) => e);
+    const err = await apiFetch("/properties", { timeout: 5, retries: 0 }).catch((e) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(0);
     expect(/arrancando|tardando/.test(err.message)).toBe(true);
@@ -121,5 +121,58 @@ describe("apiFetch", () => {
     global.fetch = vi.fn(async () => jsonResponse(200, { ok: true }));
     const res = await apiFetch("/properties", { timeout: 500 });
     expect(res).toEqual({ ok: true });
+  });
+
+  it("convierte TypeError de red en ApiError en español y reintenta GET una vez", async () => {
+    global.fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(jsonResponse(200, { ok: true }));
+    const res = await apiFetch("/properties", { retryDelayMs: 0 });
+    expect(res).toEqual({ ok: true });
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("avisa en español si no hay red tras agotar reintentos y no borra el token", async () => {
+    setToken("token-vigente");
+    global.fetch = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    const err = await apiFetch("/properties", { retries: 1, retryDelayMs: 0 }).catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(0);
+    expect(err.message).toMatch(/conectar|conexión/i);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(getToken()).toBe("token-vigente");
+  });
+
+  it("NO reintenta POST automáticamente ante fallos de red", async () => {
+    global.fetch = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    await expect(apiFetch("/properties", { method: "POST", body: {} })).rejects.toBeInstanceOf(ApiError);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("reintenta GET ante 503 y muestra mensaje en español sin detail JSON", async () => {
+    global.fetch = vi.fn(async () => new Response("Service Unavailable", { status: 503 }));
+    const err = await apiFetch("/properties", { retries: 1, retryDelayMs: 0 }).catch((e) => e);
+    expect(err.status).toBe(503);
+    expect(err.message).toMatch(/arrancando|disponible/i);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("tolera body inválido con Content-Type application/json", async () => {
+    global.fetch = vi.fn(
+      async () =>
+        new Response("<html>bad gateway</html>", {
+          status: 502,
+          headers: { "Content-Type": "application/json" },
+        })
+    );
+    const err = await apiFetch("/properties", { retries: 0 }).catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(502);
+    expect(err.message).not.toContain("<html>");
   });
 });

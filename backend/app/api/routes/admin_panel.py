@@ -1,23 +1,46 @@
+import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import ValidationError
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import _user_from_token, oauth2_scheme
+from app.api.ratelimit import rate_allow
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.exceptions import (
     BadRequestError,
     ForbiddenError,
     PermissionDeniedError,
+    RateLimitError,
     ResourceNotFoundError,
 )
-from app.core.security import create_access_token, hash_password, password_fingerprint, verify_password
-from app.models import Payment, Property, User
-from app.models.enums import PaymentStatus, PublicationReviewStatus
-from app.repositories.property_repository import PropertyRepository
+from app.core.security import (
+    create_access_token,
+    hash_password,
+    password_fingerprint,
+    verify_password_constant_time,
+)
+from app.models import (
+    Inquiry,
+    InquiryReply,
+    Payment,
+    Property,
+    PropertyImage,
+    Report,
+    User,
+)
+from app.models.enums import PaymentStatus, PropertyStatus, PublicationReviewStatus
 from app.repositories.user_repository import UserRepository
-from app.models.enums import PropertyStatus
-from app.schemas.auth import AdminResetPasswordRequest, TokenOut, UserAdminUpdate, UserLogin, UserOut
+from app.schemas.auth import (
+    AdminResetPasswordRequest,
+    TokenOut,
+    UserAdminUpdate,
+    UserLogin,
+    UserOut,
+)
 from app.schemas.property import (
     AdminFeaturedUpdate,
     AdminPropertyReviewUpdate,
@@ -27,6 +50,8 @@ from app.schemas.property import (
 )
 from app.services.property_service import PropertyService
 from app.services.storage_service import StorageService
+
+logger = logging.getLogger("libreinmuebles")
 
 router = APIRouter(prefix="/api/admin", tags=["admin-panel"])
 
@@ -42,6 +67,10 @@ def get_current_staff_user(
     if not user.is_staff:
         raise ForbiddenError("Necesitás permisos de administración.")
     return user
+
+
+def _is_institutional(user: User) -> bool:
+    return user.email.strip().lower() == get_settings().institutional_email_normalized
 
 
 def _admin_out(prop: Property) -> PropertyAdminOut:
@@ -73,15 +102,29 @@ def _admin_out(prop: Property) -> PropertyAdminOut:
 
 
 @router.post("/login", response_model=TokenOut, summary="Login del panel de administración")
-def login(data: UserLogin, db: Session = Depends(get_db)) -> TokenOut:
+def login(data: UserLogin, request: Request, db: Session = Depends(get_db)) -> TokenOut:
+    settings = get_settings()
+    ip = request.client.host if request.client else "desconocido"
+    if settings.rate_limit_enabled:
+        if not rate_allow(f"admin-login:{ip}", settings.rate_limit_admin_login_per_minute):
+            raise RateLimitError()
+        if not rate_allow(
+            f"admin-login:{ip}:{data.email}",
+            max(1, settings.rate_limit_admin_login_per_minute // 2),
+        ):
+            raise RateLimitError()
+
     repo = UserRepository(db)
     user = repo.get_by_email(data.email)
-    if user is None or not verify_password(data.password, user.password_hash):
+    # Mensaje único para email inexistente, password incorrecta o cuenta sin rol staff:
+    # evita enumerar qué cuentas son administradoras.
+    password_ok = verify_password_constant_time(
+        data.password, user.password_hash if user is not None else None
+    )
+    if user is None or not password_ok or not user.is_staff:
         raise PermissionDeniedError("Email o contraseña incorrectos.")
     if not user.is_active:
         raise PermissionDeniedError("Tu cuenta está desactivada.")
-    if not user.is_staff:
-        raise ForbiddenError("Necesitás permisos de administración.")
     token = create_access_token(
         str(user.id), user.role.value, password_fingerprint(user.password_hash), is_staff=True
     )
@@ -120,20 +163,21 @@ def list_users(
     db: Session = Depends(get_db),
 ) -> Paginated[UserOut]:
     items, total = UserRepository(db).list_users(search, is_staff, is_active, page, limit)
-    
-    # fix al vuelo para emails corruptos @deleted.local
-    valid_items = []
+
+    # Serialización pura de solo lectura: un GET jamás hace UPDATE/COMMIT en la BD.
+    # Si un registro histórico tiene un email que ya no pasa EmailStr, se muestra
+    # un placeholder en la respuesta sin mutar el objeto ORM.
+    valid_items: list[UserOut] = []
     for u in items:
         try:
             valid_items.append(UserOut.model_validate(u))
-        except Exception:
-            # corrige en DB al vuelo
+        except ValidationError:
+            data = {col.name: getattr(u, col.name) for col in u.__table__.columns}
+            data["email"] = f"usuario-{u.id}@example.com"
             try:
-                u.email = f"user{u.id}@example.com"
-                db.commit()
-                valid_items.append(UserOut.model_validate(u))
-            except Exception:
-                continue
+                valid_items.append(UserOut.model_validate(data))
+            except ValidationError:
+                logger.warning("No se pudo serializar usuario id=%s en list_users", u.id)
 
     return Paginated(
         items=valid_items,
@@ -155,6 +199,19 @@ def update_user(
     user = repo.get_by_id(user_id)
     if user is None:
         raise ResourceNotFoundError("Usuario no encontrado.")
+
+    deactivating = data.is_active is False
+    removing_staff = data.is_staff is False
+
+    if user.id == staff.id and (deactivating or removing_staff):
+        raise BadRequestError(
+            "No podés desactivar tu propia cuenta ni quitarte el rol de administrador."
+        )
+    if _is_institutional(user) and (deactivating or removing_staff):
+        raise BadRequestError("No se puede desactivar ni quitar permisos a la cuenta institucional.")
+    if user.is_staff and user.id != staff.id and (deactivating or removing_staff):
+        raise ForbiddenError("No podés desactivar ni quitar el rol a otro administrador.")
+
     if data.is_active is not None:
         user.is_active = data.is_active
     if data.is_staff is not None:
@@ -176,37 +233,103 @@ def delete_user(
     user = repo.get_by_id(user_id)
     if user is None:
         raise ResourceNotFoundError("Usuario no encontrado.")
+    if user.is_staff:
+        raise ForbiddenError("No se pueden borrar cuentas de administradores.")
+    if _is_institutional(user):
+        raise ForbiddenError("La cuenta institucional no se puede borrar.")
 
-    from app.models import Property, Payment
-    from sqlalchemy import text
-    import uuid
+    # Subconsultas sobre propiedades e hilos del usuario (incluye hilos que el usuario
+    # inició en propiedades de terceros, cuyas respuestas de terceros también caen).
+    user_props = select(Property.id).where(Property.owner_id == user_id)
+    doomed_inquiries = select(Inquiry.id).where(
+        (Inquiry.sender_id == user_id) | (Inquiry.property_id.in_(user_props))
+    )
 
+    image_urls = list(
+        db.scalars(select(PropertyImage.url).where(PropertyImage.property_id.in_(user_props))).all()
+    )
+
+    # UNA sola transacción, en orden seguro para todas las FKs, sin fallback destructivo
+    # ni renombrado de emails. Si algo falla se hace rollback completo y se propaga el error.
     try:
-        # Borrar imágenes de sus propiedades con SQL crudo (no importa el nombre del modelo)
-        db.execute(text("DELETE FROM property_images WHERE property_id IN (SELECT id FROM properties WHERE owner_id = :uid)"), {"uid": user_id})
-        db.execute(text("DELETE FROM properties WHERE owner_id = :uid"), {"uid": user_id})
-        db.execute(text("DELETE FROM payments WHERE payer_id = :uid"), {"uid": user_id})
-        db.execute(text("DELETE FROM inquiries WHERE sender_id = :uid"), {"uid": user_id})
-        db.execute(text("DELETE FROM reports WHERE reporter_id = :uid"), {"uid": user_id})
-        
+        db.execute(
+            delete(InquiryReply)
+            .where(
+                (InquiryReply.sender_id == user_id)
+                | (InquiryReply.inquiry_id.in_(doomed_inquiries))
+            )
+            .execution_options(synchronize_session=False)
+        )
+        db.execute(
+            delete(Inquiry)
+            .where(
+                (Inquiry.sender_id == user_id) | (Inquiry.property_id.in_(user_props))
+            )
+            .execution_options(synchronize_session=False)
+        )
+        db.execute(
+            delete(Report)
+            .where(
+                (Report.reporter_id == user_id) | (Report.property_id.in_(user_props))
+            )
+            .execution_options(synchronize_session=False)
+        )
+        db.execute(
+            update(Payment)
+            .where(Payment.reviewed_by_id == user_id)
+            .values(reviewed_by_id=None)
+            .execution_options(synchronize_session=False)
+        )
+        db.execute(
+            update(Payment)
+            .where(Payment.property_id.in_(user_props))
+            .values(property_id=None)
+            .execution_options(synchronize_session=False)
+        )
+        db.execute(
+            delete(Payment)
+            .where(Payment.payer_id == user_id)
+            .execution_options(synchronize_session=False)
+        )
+        db.execute(
+            delete(PropertyImage)
+            .where(PropertyImage.property_id.in_(user_props))
+            .execution_options(synchronize_session=False)
+        )
+        db.execute(
+            delete(Property)
+            .where(Property.owner_id == user_id)
+            .execution_options(synchronize_session=False)
+        )
+        db.execute(
+            delete(User)
+            .where(User.id == user_id)
+            .execution_options(synchronize_session=False)
+        )
         db.commit()
-        # Ahora sí borrar el usuario
-        user = repo.get_by_id(user_id)
-        if user:
-            db.delete(user)
-            db.commit()
-        return
-    except Exception as e:
+    except Exception:
         db.rollback()
-        print(f"DELETE USER FALLBACK ERROR: {e}")
-        user = repo.get_by_id(user_id)
-        if user:
-            user.is_active = False
-            user.is_staff = False
-            user.email = f"deleted_{user.id}_{uuid.uuid4().hex[:8]}@example.com"
-            db.commit()
-            return
+        logger.exception("Falló el borrado transaccional del usuario id=%s", user_id)
         raise
+
+    # Limpieza de archivos DESPUÉS del commit (best-effort, logueada).
+    storage = StorageService()
+    for url in image_urls:
+        try:
+            storage.delete(url)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("No se pudo borrar imagen %s tras eliminar usuario: %s", url, exc)
+    local_prop_dirs: set[int] = set()
+    for url in image_urls:
+        if url.startswith("/uploads/"):
+            folder = url.removeprefix("/uploads/").split("/", 1)[0]
+            if folder.isdigit():
+                local_prop_dirs.add(int(folder))
+    for pid in local_prop_dirs:
+        try:
+            storage.delete_property_dir(pid)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("No se pudo limpiar carpeta local de propiedad %s: %s", pid, exc)
 
 
 @router.post(
@@ -224,6 +347,8 @@ def reset_password(
     user = repo.get_by_id(user_id)
     if user is None:
         raise ResourceNotFoundError("Usuario no encontrado.")
+    if user.is_staff and user.id != staff.id:
+        raise ForbiddenError("No podés restablecer la contraseña de otro administrador.")
     user.password_hash = hash_password(data.new_password)
     db.commit()
     db.refresh(user)
@@ -319,17 +444,5 @@ def delete_property(
     staff: User = Depends(get_current_staff_user),
     db: Session = Depends(get_db),
 ) -> None:
-    repo = PropertyRepository(db)
-    prop = repo.get_by_id(property_id)
-    if prop is None:
-        raise ResourceNotFoundError("Propiedad no encontrada.")
-    for image in prop.images:
-        try:
-            StorageService().delete(image.url)
-        except Exception:
-            pass
-    repo.delete(prop)
-    try:
-        StorageService().delete_property_dir(property_id)
-    except Exception:
-        pass
+    # Reutiliza el borrado transaccional único (conserva pagos, limpia storage post-commit).
+    PropertyService(db).delete(staff, property_id)

@@ -28,6 +28,9 @@ const auth = {
   isOwner: true,
   isStaff: false,
   loading: false,
+  sessionError: null,
+  retrySession: vi.fn(),
+  logout: vi.fn(),
 };
 
 beforeEach(() => {
@@ -52,6 +55,21 @@ describe("RequireAuth", () => {
     expect(await screen.findByText("PAGINA_LOGIN")).toBeInTheDocument();
     expect(screen.queryByText("contenido_privado")).not.toBeInTheDocument();
   });
+
+  it("con error transitorio de sesión no manda al login y ofrece Reintentar", async () => {
+    const retrySession = vi.fn();
+    useAuth.mockReturnValue({
+      ...auth,
+      isAuthenticated: false,
+      sessionError: "El servidor está tardando en responder.",
+      retrySession,
+    });
+    withRouter("/privada", <RequireAuth>contenido_privado</RequireAuth>);
+    expect(screen.getByText("No pudimos verificar tu sesión")).toBeInTheDocument();
+    expect(screen.queryByText("PAGINA_LOGIN")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(retrySession).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("PublicOnly", () => {
@@ -65,6 +83,17 @@ describe("PublicOnly", () => {
     useAuth.mockReturnValue({ ...auth, isAuthenticated: false });
     withRouter("/entrar", <PublicOnly>form_login</PublicOnly>);
     expect(screen.getByText("form_login")).toBeInTheDocument();
+  });
+
+  it("con error transitorio de sesión muestra aviso de reconexión", () => {
+    useAuth.mockReturnValue({
+      ...auth,
+      isAuthenticated: false,
+      sessionError: "El servidor está arrancando.",
+    });
+    withRouter("/entrar", <PublicOnly>form_login</PublicOnly>);
+    expect(screen.getByText("No pudimos verificar tu sesión")).toBeInTheDocument();
+    expect(screen.queryByText("form_login")).not.toBeInTheDocument();
   });
 });
 
