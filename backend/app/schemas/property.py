@@ -146,6 +146,7 @@ class PropertyContactOut(BaseModel):
     phone: str | None = None
     whatsapp: str | None = None
     allow_whatsapp: bool
+    whatsapp_available: bool = False
 
 
 class PropertyDetailedOut(PropertyDirectOut):

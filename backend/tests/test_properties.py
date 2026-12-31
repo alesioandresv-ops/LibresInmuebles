@@ -152,7 +152,11 @@ def test_detail_hides_contact_anonymous(client, owner_token):
     resp = client[0].get(f"/properties/{prop['id']}")
     assert resp.status_code == 200
     body = resp.json()
-    assert body["contact"] is None
+    # Anónimo recibe contacto "seguro" (sin datos sensibles): solo señal de WhatsApp.
+    assert body["contact"]["email"] is None
+    assert body["contact"]["phone"] is None
+    assert body["contact"]["whatsapp"] is None
+    assert body["contact"]["whatsapp_available"] is False
     assert body["owner"]["first_name"] == "Juan"
 
 

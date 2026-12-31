@@ -408,3 +408,26 @@ Pedido: que la publicación **no desaparezca** cuando se concreta la operación,
 - **156 tests backend verdes** (`pytest tests -q`, 9 min 27 s en esta máquina; incluye los 14 casos nuevos de `tests/test_reliability.py` + verificación extra del inbox institucional). Se limpiaron además 2 nombres duplicados en `test_admin.py` y una aserción tautológica en `test_payments.py`.
 - **60 tests frontend verdes** (`vitest run`, 8 archivos) y `npm run build` de producción OK (también `admin-panel` recompilado en `backend/app/admin_dist`).
 - Alembic: una sola cabeza (`d5e6f7a8b9c0`), `alembic upgrade head` aplicado desde cero sobre SQLite temporal sin errores. YAML del workflow validado.
+
+### 30. Sprint 1-6 crecimiento/conversión (, en curso de verificación)
+
+**Objetivo**: mejorar conversión, confianza y visibilidad orgánica sin costo fijo (Render/Supabase/Vercel free), manteniendo la política "solo dueño directo" y la privacidad de contacto.
+
+**Cambios implementados (código listo, verificación final en curso):**
+- **Contacto/registro (regla de negocio):** en el detalle, el visitante anónimo ve el CTA "Escribir por WhatsApp" pero al click se redirige a /registro (o login) con rom + intent=whatsapp; tras iniciar sesión vuelve al aviso y recién ahí ve el contacto real. El backend (GET /properties/{id}) ya no expone número/email/teléfono a anónimos: devuelve solo whatsapp_available (sin datos sensibles). Usuarios autenticados mantienen el contacto permitido; la cuenta institucional sigue sin exponer datos personales.
+- **Teléfono por rol:** obligatorio solo para propietario; opcional para uscador (validación frontend + backend uth schema/service). Mensaje y UI adaptados.
+- **Anti-spam / protección Brevo (plan free):** rate limit por IP y por usuario en POST /inquiries y POST /inquiries/{id}/replies (reutiliza pi/ratelimit.py), con respuesta 429 en español y Retry-After: 60.
+- **SEO/compartir ():** nuevo endpoint GET /sitemap.xml dinámico (solo publicaciones aprobadas disponibles/en negociación) y GET /share/properties/{id} (HTML con OG/Twitter/canonical + redirect a la SPA) para que WhatsApp/redes muestren preview real. rontend/public/robots.txt apunta al sitemap de la API. usePageTitle actualiza canonical/description/OG por ruta; el detalle agrega "Compartir por WhatsApp" (usa /share/...) y "Copiar link".
+- **Plantillas legales:** redacción orientativa (sin afirmar como vigentes normas/plazos específicos; disclaimer visible en web y dentro del .doc descargado). Se agregaron 3 plantillas: recibo de seña/reserva, recibo de pago de alquiler y checklist anti-estafa. Legal.jsx actualizado.
+- **Imágenes (ahorro de storage/ancho de banda):** StorageService normaliza orientación EXIF, limita lado máximo, guarda WebP optimizado y genera miniatura _thumb.webp; el borrado limpia también la miniatura. PropertyCard carga miniatura con lazy y fallback al original.
+
+**Verificación:**
+- Frontend: 
+pm test OK (8 archivos, 60 tests) y 
+pm run build OK.
+- Backend: pruebas dirigidas pasaron (	est_seo_and_limits, 	est_properties, 	est_auth, 	est_storage, 	est_legal, 	est_reliability). Suite completa pytest tests -q en ejecución de confirmación final (resultado pendiente en esta sesión).
+
+**Notas/riesgos:**
+- Texto legal deliberadamente genérico/orientativo: requiere revisión profesional antes de presentarlo como asesoramiento definitivo.
+- La vista previa OG depende del endpoint /share/... en la API (Render); funciona con el keep-alive diurno ya configurado.
+- Las miniaturas se generan para imágenes nuevas; las existentes siguen mostrando la imagen original por fallback.

@@ -1,9 +1,11 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.api.ratelimit import rate_allow
 from app.core.config import get_settings
 from app.core.database import get_db
+from app.core.exceptions import RateLimitError
 from app.models import Inquiry, User
 from app.schemas.communication import (
     InquiryCreate,
@@ -69,9 +71,17 @@ def _paginated(items, total, page, limit) -> Paginated:
 def create_inquiry(
     data: InquiryCreate,
     background_tasks: BackgroundTasks,
+    request: Request,
     current: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> InquiryOut:
+    settings = get_settings()
+    if settings.rate_limit_enabled:
+        ip = request.client.host if request.client else "unknown"
+        if not rate_allow(f"inquiry:create:{ip}", 20):
+            raise RateLimitError("Estás enviando consultas muy rápido. Esperá un minuto y volvé a intentar.")
+        if not rate_allow(f"inquiry:create:user:{current.id}", 10):
+            raise RateLimitError("Llegaste al límite de consultas por minuto. Esperá un momento y volvé a intentar.")
     inquiry = CommunicationService(db).create_inquiry(current, data, background_tasks)
     return _inquiry_out(inquiry)
 
@@ -126,9 +136,17 @@ def create_inquiry_reply(
     inquiry_id: int,
     data: InquiryReplyCreate,
     background_tasks: BackgroundTasks,
+    request: Request,
     current: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> InquiryOwnerOut:
+    settings = get_settings()
+    if settings.rate_limit_enabled:
+        ip = request.client.host if request.client else "unknown"
+        if not rate_allow(f"inquiry:reply:{ip}", 30):
+            raise RateLimitError("Estás respondiendo muy rápido. Esperá un minuto y volvé a intentar.")
+        if not rate_allow(f"inquiry:reply:user:{current.id}", 20):
+            raise RateLimitError("Llegaste al límite de respuestas por minuto. Esperá un momento y volvé a intentar.")
     inquiry = CommunicationService(db).create_reply(current, inquiry_id, data, background_tasks)
     return _inquiry_owner_out(inquiry)
 

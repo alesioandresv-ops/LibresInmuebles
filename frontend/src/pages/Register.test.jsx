@@ -11,6 +11,7 @@ vi.mock("../hooks/usePageTitle.js", () => ({ default: () => {} }));
 vi.mock("react-router-dom", () => ({
   useNavigate: () => navigate,
   useLocation: () => ({ state: null }),
+  Link: ({ children, ...props }) => <a {...props}>{children}</a>,
 }));
 
 import Register from "./Register.jsx";
@@ -30,29 +31,27 @@ beforeEach(() => {
 });
 
 describe("Register", () => {
-  it("exige teléfono y no pide declaración a quien solo busca", () => {
+  it("para quien solo busca el teléfono es opcional y no pide declaración", () => {
     render(<Register />);
     fillCommon();
 
     expect(screen.queryByText(/Declaro bajo juramento/)).not.toBeInTheDocument();
-    let button = screen.getByRole("button", { name: "Crear cuenta" });
+    const button = screen.getByRole("button", { name: "Crear cuenta" });
     fireEvent.change(screen.getByLabelText(/Teléfono/), { target: { value: "" } });
-    expect(button).toBeDisabled();
-
-    fireEvent.change(screen.getByLabelText(/Teléfono/), { target: { value: "3782456789" } });
     expect(button).toBeEnabled();
+
     fireEvent.click(button);
     expect(register).toHaveBeenCalledWith(
       expect.objectContaining({
         role: "buscador",
-        phone: "3782456789",
+        phone: "",
         declaration_titular: false,
         has_title_or_authorization: false,
       })
     );
   });
 
-  it("para dueños exige declaración y respuesta 'Sí' sobre título/autorización", () => {
+  it("para dueños exige teléfono, declaración y respuesta 'Sí' sobre título/autorización", () => {
     render(<Register />);
     fillCommon();
     fireEvent.change(screen.getByLabelText("Quiero…"), { target: { value: "propietario" } });
@@ -65,10 +64,17 @@ describe("Register", () => {
 
     fireEvent.click(screen.getByLabelText("Sí"));
     expect(button).toBeEnabled();
+    // Teléfono sigue siendo obligatorio para dueño
+    fireEvent.change(screen.getByLabelText(/Teléfono/), { target: { value: "" } });
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Teléfono/), { target: { value: "3782456789" } });
+    expect(button).toBeEnabled();
+
     fireEvent.click(button);
     expect(register).toHaveBeenCalledWith(
       expect.objectContaining({
         role: "propietario",
+        phone: "3782456789",
         declaration_titular: true,
         has_title_or_authorization: true,
       })

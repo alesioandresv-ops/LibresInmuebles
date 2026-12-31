@@ -4,7 +4,11 @@ import { getLegalTemplates, templateDownloadUrl } from "../api/legal.js";
 import usePageTitle from "../hooks/usePageTitle.js";
 
 export default function Legal() {
-  usePageTitle("Modelos de contratos");
+  usePageTitle("Modelos de contratos y guías", {
+    description:
+      "Modelos orientativos para alquilar o vender directo en Paso de los Libres: contratos, recibos y checklist anti-estafa. No reemplazan asesoramiento legal.",
+    canonicalPath: "/legal",
+  });
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -30,14 +34,19 @@ export default function Legal() {
     <div className="max-w-4xl mx-auto px-4 py-8">
       <h1 className="text-2xl font-bold text-brand-900">Herramientas legales</h1>
       <p className="text-gray-600 mt-1 mb-6">
-        Plantillas modelo para acuerdos entre particulares, alineadas con la normativa vigente.
+        Plantillas modelo para acuerdos entre particulares. Son editables y sirven como punto de partida.
       </p>
 
-      <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-4 mb-6 text-sm">
-        <strong>Importante:</strong> estos documentos son <strong>orientativos</strong> y no
-        constituyen asesoramiento jurídico. Verificá la normativa vigente al momento de usarlos y,
-        en alquileres permanentes, completá la inscripción del contrato conforme la Ley 27.551 y las
-        reglas locales de Paso de los Libres.
+      <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-4 mb-6 text-sm space-y-2">
+        <p>
+          <strong>Importante:</strong> estos documentos son <strong>orientativos</strong> y no
+          constituyen asesoramiento jurídico ni reemplazan la revisión de un abogado o escribano.
+        </p>
+        <p>
+          Antes de firmar o entregar dinero, verificá la <strong>normativa vigente</strong> al momento de usar
+          el modelo y la situación real del inmueble (titularidad, deudas e inhibiciones). La plataforma no
+          intermedia ni garantiza operaciones.
+        </p>
       </div>
 
       {error && <Alert kind="error">{error}</Alert>}
@@ -67,8 +76,8 @@ export default function Legal() {
             </div>
           ))}
           <p className="text-xs text-gray-400 pt-2">
-            Los documentos se descargan en formato .doc (compatible con Word y LibreOffice) y se
-            abren también en el navegador para imprimir en PDF.
+            Los documentos se descargan en formato .doc (compatible con Word y LibreOffice). También podés
+            abrirlos y guardarlos como PDF. Cada archivo incluye el mismo aviso legal orientativo.
           </p>
         </div>
       )}

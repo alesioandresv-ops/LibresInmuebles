@@ -42,6 +42,12 @@ class UserRegister(BaseModel):
     declaration_titular: bool | None = None
     has_title_or_authorization: bool | None = None
 
+    @field_validator("phone")
+    @classmethod
+    def _phone_required_for_owner(cls, value: str | None, info) -> str | None:
+        # La obligatoriedad por rol se valida en el servicio (depende de `role`).
+        return value
+
     @field_validator("password")
     @classmethod
     def _password_max_bytes(cls, value: str) -> str:

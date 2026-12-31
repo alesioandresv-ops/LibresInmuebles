@@ -27,8 +27,8 @@ class AuthService:
         self.repo = UserRepository(db)
 
     def register(self, data: UserRegister) -> User:
-        if not data.phone or not data.phone.strip():
-            raise BadRequestError("El teléfono es obligatorio para registrarse.")
+        if data.role == UserRole.OWNER and (not data.phone or not data.phone.strip()):
+            raise BadRequestError("El teléfono es obligatorio para registrarte como dueño directo.")
         if data.role == UserRole.OWNER and not data.declaration_titular:
             raise BadRequestError(
                 "Para registrarte como Dueño Directo debés declarar que sos titular o poseedor directo del inmueble "
@@ -44,7 +44,9 @@ class AuthService:
         forbidden = settings.blocked_phone_numbers_set
         from app.core.phones import normalize_phone
 
-        if normalize_phone(data.phone) in forbidden or normalize_phone(data.whatsapp) in forbidden:
+        phone_norm = normalize_phone(data.phone)
+        whatsapp_norm = normalize_phone(data.whatsapp)
+        if (phone_norm and phone_norm in forbidden) or (whatsapp_norm and whatsapp_norm in forbidden):
             raise BadRequestError(
                 "Ese número pertenece a una inmobiliaria. LibreInmuebles es solo para dueños directos."
             )

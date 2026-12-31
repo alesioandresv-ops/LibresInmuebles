@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { ApiError } from "../api/client.js";
 import { Alert } from "../components/Feedback.jsx";
@@ -31,6 +31,7 @@ export default function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const intentWhatsapp = location.state?.intent === "whatsapp";
   const [form, setForm] = useState(initialState);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [error, setError] = useState(null);
@@ -57,7 +58,7 @@ export default function Register() {
     validation.passwordValid &&
     form.first_name.trim().length > 0 &&
     form.last_name.trim().length > 0 &&
-    form.phone.trim().length > 0 &&
+    (!isOwner || form.phone.trim().length > 0) &&
     (!isOwner || (acceptedDeclaration && form.has_title_or_authorization));
 
   async function handleSubmit(e) {
@@ -86,7 +87,13 @@ export default function Register() {
   return (
     <div className="max-w-lg mx-auto px-4 py-12">
       <h1 className="text-2xl font-bold text-brand-900">Creá tu cuenta</h1>
-      <p className="text-gray-600 mt-1 mb-6">LibreInmuebles conecta dueños directos con interesados, sin intermediarios.</p>
+      <p className="text-gray-600 mt-1 mb-2">LibreInmuebles conecta dueños directos con interesados, sin intermediarios.</p>
+      {intentWhatsapp && (
+        <p className="mb-6 text-sm text-green-800 bg-green-50 border border-green-200 rounded-md px-3 py-2">
+          Creá tu cuenta gratis (o <Link to="/login" state={location.state} className="underline font-medium">iniciá sesión</Link>) para escribirle por WhatsApp al dueño directo.
+        </p>
+      )}
+      {!intentWhatsapp && <div className="mb-4" />}
 
       {error && (
         <div className="mb-4">
@@ -166,11 +173,11 @@ export default function Register() {
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="phone">
-              Teléfono (obligatorio)
+              {isOwner ? "Teléfono (obligatorio)" : "Teléfono (opcional)"}
             </label>
             <input
               id="phone"
-              required
+              required={isOwner}
               value={form.phone}
               onChange={set("phone")}
               className={inputCls}

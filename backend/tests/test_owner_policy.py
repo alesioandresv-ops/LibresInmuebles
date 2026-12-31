@@ -87,10 +87,26 @@ def test_normalize_phone_acepta_formatos_internacionales():
     assert normalize_phone(None) is None
 
 
-def test_registro_exige_telefono(client):
+def test_registro_exige_telefono_para_dueno(client):
     status, body = register(client, dict(OWNER, phone=""))
     assert status == 400
     assert "teléfono" in body["detail"].lower()
+
+
+def test_registro_buscador_permite_telefono_vacio(client):
+    status, body = register(
+        client,
+        {
+            "email": "buscador_sin_tel@example.com",
+            "password": "clave-segura-123",
+            "first_name": "Ana",
+            "last_name": "Lopez",
+            "role": "buscador",
+            "phone": "",
+        },
+    )
+    assert status == 201, body
+    assert body["user"]["role"] == "buscador"
 
 
 def test_registro_rechaza_numero_de_inmobiliaria(client):

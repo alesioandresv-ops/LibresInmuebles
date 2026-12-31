@@ -4,9 +4,16 @@ import { Link } from "react-router-dom";
 import { assetUrl } from "../api/client.js";
 import { formatPrice, isFeatured, OPERATION_LABELS, operationPeriod, STATUS_LABELS, TYPE_LABELS } from "../constants.js";
 
+function thumbUrl(url) {
+  if (!url) return null;
+  // Convención del backend: <name>.webp -> <name>_thumb.webp (fallback al original vía onError)
+  return url.replace(/\.webp($|\?)/i, "_thumb.webp$1");
+}
+
 export default function PropertyCard({ property: p }) {
   const [fav, setFav] = useState(false);
   const primaryImage = assetUrl(p.primary_image_url);
+  const primaryThumb = thumbUrl(primaryImage) || primaryImage;
   const period = operationPeriod(p.operation_type);
   const unavailable = p.status && p.status !== "disponible";
 
@@ -19,8 +26,13 @@ export default function PropertyCard({ property: p }) {
         <div className="relative aspect-[4/3] overflow-hidden">
           {primaryImage ? (
             <img
-              src={primaryImage}
+              src={primaryThumb}
               alt={p.title}
+              loading="lazy"
+              decoding="async"
+              onError={(e) => {
+                if (e.currentTarget.src !== primaryImage) e.currentTarget.src = primaryImage;
+              }}
               className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
             />
           ) : (

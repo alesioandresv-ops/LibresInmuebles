@@ -588,8 +588,9 @@ def test_max_images_per_property_y_limpieza_de_huerfano_si_falla_commit(env, mon
         db.close()
 
     # Solo deben quedar las 2 imágenes originales en disco (la huérfana fue eliminada).
+    # Cada imagen guardada genera archivo principal + miniatura webp.
     files = list((Path(get_settings().upload_dir) / str(pid)).iterdir())
-    assert len(files) == 2
+    assert len(files) == 4
 
 
 def test_privacidad_institucional_en_consultas_y_publicaciones(env, monkeypatch):

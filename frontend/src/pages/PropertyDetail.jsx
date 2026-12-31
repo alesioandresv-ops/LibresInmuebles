@@ -43,8 +43,14 @@ export default function PropertyDetail() {
   const [sendingReport, setSendingReport] = useState(false);
   const [reportDone, setReportDone] = useState(false);
   const [reportError, setReportError] = useState(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
-  usePageTitle(property?.title ?? "Propiedad");
+  usePageTitle(property?.title ?? "Propiedad", {
+    description: property
+      ? `${TYPE_LABELS[property.property_type]} en ${property.neighborhood}, Paso de los Libres. ${OPERATION_LABELS[property.operation_type]} ${formatPrice(property.currency, property.price)}. Dueño directo, sin comisiones.`
+      : undefined,
+    canonicalPath: `/properties/${id}`,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -130,6 +136,31 @@ export default function PropertyDetail() {
   );
   const hasCoords = property.latitude != null && property.longitude != null;
   const isOwnerOfThis = isAuthenticated && property.owner_id === user?.id;
+  const shareUrl = `${window.location.origin}/properties/${property.id}`;
+  const shareOgUrl = `${(import.meta.env.VITE_API_URL || "https://libreinmuebles-api.onrender.com").replace(/\/+$/, "")}/share/properties/${property.id}`;
+
+  async function handleCopyLink() {
+    const url = shareUrl;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = url;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  }
+
+  function handleShare() {
+    const text = `${property.title} - ${formatPrice(property.currency, property.price)} (${property.neighborhood})`;
+    // Para WhatsApp usamos el endpoint OG (muestra foto/precio en la vista previa).
+    const wa = `https://wa.me/?text=${encodeURIComponent(`${text}\n${shareOgUrl}`)}`;
+    window.open(wa, "_blank", "noopener,noreferrer");
+  }
 
   async function handleSendInquiry(e) {
     e.preventDefault();
@@ -185,6 +216,22 @@ export default function PropertyDetail() {
             {REVIEW_STATUS_LABELS[property.review_status]}
           </span>
         )}
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleShare}
+            className="text-sm border border-green-600 text-green-700 hover:bg-green-50 px-3 py-1.5 rounded-md font-medium"
+          >
+            Compartir por WhatsApp
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className="text-sm border border-gray-300 text-gray-700 hover:bg-gray-50 px-3 py-1.5 rounded-md"
+          >
+            {copiedLink ? "Link copiado" : "Copiar link"}
+          </button>
+        </div>
       </div>
       <p className="text-gray-500 mb-6">
         {property.neighborhood} · {property.address} · Publicado por {displayedOwnerName}
@@ -322,22 +369,37 @@ export default function PropertyDetail() {
             ) : !isAuthenticated ? (
               <>
                 <p className="text-sm text-gray-600">
-                  Ingresá con tu cuenta para ver los datos de contacto del dueño directo.
+                  {contact?.whatsapp_available
+                    ? "Creá tu cuenta gratis para escribirle por WhatsApp al dueño directo."
+                    : "Ingresá con tu cuenta para contactar al dueño directo."}
                 </p>
+                {contact?.whatsapp_available ? (
+                  <Link
+                    to="/registro"
+                    state={{ from: `/properties/${property.id}`, intent: "whatsapp" }}
+                    className="block text-center w-full bg-green-600 hover:bg-green-700 text-white font-medium py-2.5 px-4 rounded-md"
+                  >
+                    Escribir por WhatsApp
+                  </Link>
+                ) : (
+                  <Link
+                    to="/registro"
+                    state={{ from: `/properties/${property.id}` }}
+                    className="block text-center w-full bg-brand-600 hover:bg-brand-700 text-white font-medium py-2.5 px-4 rounded-md"
+                  >
+                    Crear cuenta gratis para contactar
+                  </Link>
+                )}
                 <Link
                   to="/login"
-                  state={{ from: `/properties/${property.id}` }}
-                  className="block text-center w-full bg-brand-600 hover:bg-brand-700 text-white font-medium py-2.5 px-4 rounded-md"
-                >
-                  Ingresar para contactar
-                </Link>
-                <Link
-                  to="/registro"
-                  state={{ from: `/properties/${property.id}` }}
+                  state={{ from: `/properties/${property.id}`, intent: contact?.whatsapp_available ? "whatsapp" : undefined }}
                   className="block text-center w-full border border-brand-600 text-brand-700 hover:bg-brand-50 font-medium py-2.5 px-4 rounded-md"
                 >
-                  Crear cuenta gratis
+                  Ya tengo cuenta · Ingresar
                 </Link>
+                <p className="text-xs text-gray-500 text-center">
+                  El contacto directo es solo entre personas registradas (evita spam e inmobiliarias).
+                </p>
               </>
             ) : (
               <>

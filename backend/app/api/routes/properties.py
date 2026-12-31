@@ -80,17 +80,31 @@ def _to_detailed(item: Property, current: User | None, include_contact: bool) ->
         created_at=item.created_at,
         updated_at=item.updated_at,
     )
+    settings = get_settings()
     if include_contact and current is not None:
-        settings = get_settings()
         institutional = item.owner.email.strip().lower() == settings.institutional_email_normalized
+        whatsapp = item.contact_whatsapp
+        allow_whatsapp = bool(item.allow_whatsapp and whatsapp)
         data.contact = PropertyContactOut(
             # La cuenta institucional publica en nombre de terceros: sus datos
             # personales (email/telefono) nunca se exponen; el contacto va por
             # el WhatsApp cargado en la publicacion o por el formulario.
             email=None if institutional else item.owner.email,
             phone=None if institutional else item.owner.phone,
-            whatsapp=item.contact_whatsapp,
-            allow_whatsapp=item.allow_whatsapp,
+            whatsapp=whatsapp if allow_whatsapp else None,
+            allow_whatsapp=allow_whatsapp,
+            whatsapp_available=allow_whatsapp,
+        )
+    elif include_contact:
+        # Visitante anónimo: no exponemos ningún dato sensible (ni número), solo
+        # si hay WhatsApp disponible para mostrar el CTA que lleva a registrarse.
+        allow_whatsapp = bool(item.allow_whatsapp and item.contact_whatsapp)
+        data.contact = PropertyContactOut(
+            email=None,
+            phone=None,
+            whatsapp=None,
+            allow_whatsapp=allow_whatsapp,
+            whatsapp_available=allow_whatsapp,
         )
     return data
 
@@ -168,8 +182,9 @@ def get_property(
         is_privileged = current is not None and (current.id == item.owner_id or current.is_staff)
         if not is_privileged:
             raise ResourceNotFoundError("Propiedad no encontrada.")
-    include_contact = current is not None
-    return _to_detailed(item, current, include_contact)
+    # Siempre devolvemos un contacto "seguro": anónimos ven solo disponibilidad
+    # de WhatsApp (sin número); usuarios autenticados ven los datos permitidos.
+    return _to_detailed(item, current, include_contact=True)
 
 
 @router.post("", response_model=PropertyDetailedOut, status_code=status.HTTP_201_CREATED, summary="Publicar propiedad")

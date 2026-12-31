@@ -55,15 +55,16 @@ def test_download_vivienda(client):
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("application/msword")
     assert 'filename="libreinmuebles-alquiler-vivienda.doc"' in resp.headers["content-disposition"]
-    assert "Ley 27.551" in resp.text
-    assert "LOCADOR" in resp.text
     assert "MODELO ORIENTATIVO" in resp.text
+    assert "LOCADOR" in resp.text
+    # No debe afirmar como vigente una normativa derogada.
+    assert "Ley 27.551" not in resp.text
 
 
 def test_download_temporal(client):
     resp = client.get("/legal/templates/alquiler-temporal/download")
     assert resp.status_code == 200
-    assert "turístico" in resp.text
+    assert "turistico" in resp.text.lower()
 
 
 def test_download_compraventa(client):

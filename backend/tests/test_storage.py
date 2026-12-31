@@ -83,7 +83,9 @@ def test_save_supabase_devuelve_url_publica_y_no_escribe_local(monkeypatch, tmp_
     assert url.startswith("https://fake.supabase.co/storage/v1/object/public/properties/7/")
     assert fake.uploads and fake.uploads[0][0] == "properties"
     assert fake.uploads[0][1].startswith("7/")
-    assert fake.uploads[0][3] == "image/jpeg"
+    # Guardamos optimizado en WebP (ahorro de storage/ancho de banda).
+    assert fake.uploads[0][3] == "image/webp"
+    assert fake.uploads[0][1].endswith(".webp")
     assert not tmp_path.joinpath("7").exists()
 
 
@@ -95,7 +97,11 @@ def test_delete_supabase_elimina_objeto(monkeypatch, tmp_path):
     url = service.save(_upload_file(_jpeg_bytes()), property_id=7)
     service.delete(url)
 
-    assert fake.deleted == [("properties", "7/" + fake.uploads[0][1].split("/", 1)[1])]
+    main = "7/" + fake.uploads[0][1].split("/", 1)[1]
+    thumb = main.replace(".webp", "_thumb.webp")
+    # Borra imagen principal y miniatura (best-effort para no dejar huérfanos).
+    assert ("properties", main) in fake.deleted
+    assert ("properties", thumb) in fake.deleted
 
 
 def test_delete_url_de_otro_bucket_ignora(monkeypatch, tmp_path):

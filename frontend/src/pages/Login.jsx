@@ -10,6 +10,7 @@ export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const intentWhatsapp = location.state?.intent === "whatsapp";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
@@ -33,12 +34,18 @@ export default function Login() {
   return (
     <div className="max-w-md mx-auto px-4 py-12">
       <h1 className="text-2xl font-bold text-brand-900">Ingresá a tu cuenta</h1>
-      <p className="text-gray-600 mt-1 mb-6">
+      <p className="text-gray-600 mt-1 mb-2">
         ¿No tenés cuenta?{" "}
-        <Link to="/registro" className="text-brand-600 underline">
+        <Link to="/registro" state={location.state} className="text-brand-600 underline">
           Registrate gratis
         </Link>
       </p>
+      {intentWhatsapp && (
+        <p className="mb-6 text-sm text-green-800 bg-green-50 border border-green-200 rounded-md px-3 py-2">
+          Iniciá sesión para escribirle por WhatsApp al dueño directo.
+        </p>
+      )}
+      {!intentWhatsapp && <div className="mb-4" />}
 
       {notice && (
         <div className="mb-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl p-4">

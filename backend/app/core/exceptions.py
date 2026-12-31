@@ -61,7 +61,11 @@ class ServiceUnavailableError(AppError):
 def register_exception_handlers(app) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(_: Request, exc: AppError):
-        headers = {"Retry-After": "15"} if exc.status_code == 503 else None
+        headers = None
+        if exc.status_code == 503:
+            headers = {"Retry-After": "15"}
+        elif exc.status_code == 429:
+            headers = {"Retry-After": "60"}
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.message}, headers=headers)
 
     @app.exception_handler(StorageApiError)
